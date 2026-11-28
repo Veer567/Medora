@@ -1,0 +1,40 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../features/medicines/presentation/medicines_screen.dart';
+import '../../features/reminders/presentation/reminders_screen.dart';
+import '../../features/settings/presentation/settings_screen.dart';
+import '../../features/today/presentation/today_screen.dart';
+
+final appRouterProvider = Provider<GoRouter>((Ref ref) {
+  return GoRouter(
+    initialLocation: '/today',
+    routes: <RouteBase>[
+      GoRoute(
+        path: '/today',
+        name: 'today',
+        builder: (BuildContext context, GoRouterState state) =>
+            const TodayScreen(),
+      ),
+      GoRoute(
+        path: '/medicines',
+        name: 'medicines',
+        builder: (BuildContext context, GoRouterState state) =>
+            const MedicinesScreen(),
+      ),
+      GoRoute(
+        path: '/reminders',
+        name: 'reminders',
+        builder: (BuildContext context, GoRouterState state) =>
+            const RemindersScreen(),
+      ),
+      GoRoute(
+        path: '/settings',
+        name: 'settings',
+        builder: (BuildContext context, GoRouterState state) =>
+            const SettingsScreen(),
+      ),
+    ],
+  );
+});
