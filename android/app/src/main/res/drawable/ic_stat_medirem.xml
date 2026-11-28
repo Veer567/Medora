@@ -1,0 +1,18 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Status-bar notification icon: white on transparent, flat (docs/logo/notification-icon.svg) -->
+    <group
+        android:pivotX="12"
+        android:pivotY="12"
+        android:rotation="-35">
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M 7,8 C 4.79,8 3,9.79 3,12 C 3,14.21 4.79,16 7,16 L 11.2,16 L 11.2,8 Z" />
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M 12.8,8 L 17,8 C 19.21,8 21,9.79 21,12 C 21,14.21 19.21,16 17,16 L 12.8,16 Z" />
+    </group>
+</vector>

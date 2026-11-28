@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../features/gallery/presentation/gallery_screen.dart';
 import '../../features/medicines/presentation/medicines_screen.dart';
 import '../../features/reminders/presentation/reminders_screen.dart';
 import '../../features/settings/presentation/settings_screen.dart';
@@ -16,6 +17,12 @@ final appRouterProvider = Provider<GoRouter>((Ref ref) {
         name: 'today',
         builder: (BuildContext context, GoRouterState state) =>
             const TodayScreen(),
+      ),
+      GoRoute(
+        path: '/gallery',
+        name: 'gallery',
+        builder: (BuildContext context, GoRouterState state) =>
+            const GalleryScreen(),
       ),
       GoRoute(
         path: '/medicines',
