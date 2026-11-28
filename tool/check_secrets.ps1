@@ -6,10 +6,11 @@ param (
 $ErrorActionPreference = "Stop"
 
 $SecretPatterns = @(
-    @{ Name = 'Google API Key'; Pattern = 'AIza[0-9A-Za-z\-_]{35}' },
+    @{ Name = 'Google API Key'; Pattern = 'AIza[0-9A-Za-z\-_]{20,}' },
     @{ Name = 'Generic Private Key'; Pattern = '-----BEGIN [A-Z ]*PRIVATE KEY-----' },
     @{ Name = 'AWS Access Key ID'; Pattern = '(A3T[A-Z0-9]|AKIA|AGPA|AIDA|AROA|AIPA|ANPA|ANVA|ASIA)[A-Z0-9]{16}' },
-    @{ Name = 'Generic Secret Pattern'; Pattern = '(?i)(api_key|apikey|secret_key|app_secret|auth_token)\s*[:=]\s*[''"][A-Za-z0-9_\-]{16,}[''"]' }
+    @{ Name = 'GitHub Token'; Pattern = '(ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9_]{36}' },
+    @{ Name = 'Generic Secret Pattern'; Pattern = '(?i)(api_key|apikey|secret_key|app_secret|auth_token)\s*[:=]\s*[''"][A-Za-z0-9_\-]{8,}[''"]' }
 )
 
 $BlockedFilesPattern = '\.(key|keystore|jks|p12|pem|der)$|google-services\.json|GoogleService-Info\.plist|^\.env(\..+)?$'
