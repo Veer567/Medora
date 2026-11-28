@@ -7,6 +7,7 @@ import '../../features/medicines/presentation/medicines_screen.dart';
 import '../../features/reminders/presentation/reminders_screen.dart';
 import '../../features/settings/presentation/settings_screen.dart';
 import '../../features/today/presentation/today_screen.dart';
+import '../../data/dev/dev_data_viewer_screen.dart';
 
 final appRouterProvider = Provider<GoRouter>((Ref ref) {
   return GoRouter(
@@ -41,6 +42,12 @@ final appRouterProvider = Provider<GoRouter>((Ref ref) {
         name: 'settings',
         builder: (BuildContext context, GoRouterState state) =>
             const SettingsScreen(),
+      ),
+      GoRoute(
+        path: '/dev-data',
+        name: 'dev-data',
+        builder: (BuildContext context, GoRouterState state) =>
+            const DevDataViewerScreen(),
       ),
     ],
   );
