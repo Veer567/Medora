@@ -1,0 +1,13 @@
+# Gitleaks configuration for MediRem
+title = "MediRem Gitleaks Config"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Global allowlist for documentation, tests, and examples"
+paths = [
+  '''^\.env\.example$''',
+  '''^docs/''',
+  '''^test/''',
+]

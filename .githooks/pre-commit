@@ -1,0 +1,26 @@
+#!/bin/sh
+# Pre-commit hook to prevent committing secrets or violating formatting/lint rules.
+set -e
+
+echo "Running pre-commit hygiene checks..."
+
+# Check for staged private keys or sensitive files (excluding .env.example)
+if git diff --cached --name-only | grep -v '\.env\.example$' | grep -E '\.(key|keystore|jks|p12|pem|der)$|google-services\.json|GoogleService-Info\.plist|^\.env(\..+)?$'; then
+  echo "ERROR: Sensitive credential or environment file detected in staged files!"
+  echo "Please unstage and add to .gitignore per MediRem Security Rules."
+  exit 1
+fi
+
+# Run secret scanning
+if command -v powershell >/dev/null 2>&1; then
+  powershell -ExecutionPolicy Bypass -File tool/check_secrets.ps1 -StagedOnly
+elif command -v gitleaks >/dev/null 2>&1; then
+  echo "Running gitleaks scan on staged changes..."
+  gitleaks protect --staged --verbose
+fi
+
+# Verify formatting and analysis
+dart format --output=none --set-exit-if-changed .
+flutter analyze --fatal-infos
+
+echo "Pre-commit checks passed successfully."

@@ -43,3 +43,23 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# Security & Secrets (Master Prompt Rule 1)
+*.key
+*.keystore
+*.jks
+*.p12
+*.cer
+*.der
+*.pem
+.env
+.env.*
+!.env.example
+secrets.json
+google-services.json
+GoogleService-Info.plist
+*.mrbackup
+
+# Debug & Obfuscation Symbols
+symbols/
+build/app/outputs/symbols/
