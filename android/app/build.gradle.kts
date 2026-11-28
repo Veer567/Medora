@@ -6,7 +6,7 @@ plugins {
 }
 
 android {
-    namespace = "com.yourname.medirem"
+    namespace = "com.vir.medirem"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -20,8 +20,8 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.yourname.medirem"
+        // Application ID: com.vir.medirem
+        applicationId = "com.vir.medirem"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion

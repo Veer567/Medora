@@ -1,4 +1,4 @@
-package com.yourname.medirem
+package com.vir.medirem
 
 import io.flutter.embedding.android.FlutterActivity
 
