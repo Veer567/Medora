@@ -1,0 +1,17 @@
+<!-- Monochrome notification small icon: a capsule silhouette (MediRem mark).
+     Android tints the whole drawable white and uses alpha as the mask, so this
+     is intentionally a solid white capsule rotated -35 degrees like the brand. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <group
+        android:pivotX="12"
+        android:pivotY="12"
+        android:rotation="-35">
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M5,8 L19,8 A4,4 0 0 1 19,16 L5,16 A4,4 0 0 1 5,8 Z" />
+    </group>
+</vector>

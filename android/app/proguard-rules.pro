@@ -6,3 +6,12 @@
 -keep class io.flutter.** { *; }
 -keep class io.flutter.plugins.** { *; }
 -dontwarn io.flutter.embedding.**
+
+# flutter_local_notifications: keep the plugin's scheduled-notification model
+# classes (serialized via GSON) so rescheduling after reboot survives R8.
+# v19+ ships consumer rules via GSON, but keep these as a belt-and-braces guard.
+-keep class com.dexterous.** { *; }
+-keep class com.google.gson.** { *; }
+-dontwarn com.google.gson.**
+-keepattributes Signature
+-keepattributes *Annotation*

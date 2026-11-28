@@ -63,3 +63,6 @@ GoogleService-Info.plist
 # Debug & Obfuscation Symbols
 symbols/
 build/app/outputs/symbols/
+
+# Golden test failure diffs (transient output of failed golden comparisons)
+test/**/failures/
