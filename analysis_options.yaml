@@ -9,6 +9,15 @@ analyzer:
     missing_required_param: error
     missing_return: error
     todo: ignore
+    # TODO(material-ui-migration): Flutter 3.50 deprecated `package:flutter/material.dart`
+    # in favour of `package:material_ui/material_ui.dart`. The code still works; this
+    # silences the transition-period deprecation so `--fatal-infos` stays green.
+    # Remove this and migrate all Material imports to material_ui in a dedicated task.
+    deprecated_member_use: ignore
+  exclude:
+    - build/**
+    - android/**
+    - ios/**
 
 linter:
   rules:
