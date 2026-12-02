@@ -146,6 +146,14 @@ class DoseRepository {
     });
   }
 
+  /// Updates only the actual taken time of an already-taken dose. Per spec 3.13,
+  /// changing the time of an already-taken dose does NOT change stock.
+  Future<void> updateTakenTime(int doseId, DateTime takenAt) async {
+    await (_db.update(_db.doseEvents)
+          ..where(($DoseEventsTable t) => t.id.equals(doseId)))
+        .write(DoseEventsCompanion(takenAt: Value<DateTime?>(takenAt)));
+  }
+
   /// Snooze dose: temporarily sets snoozedUntil; planned time is never overwritten.
   Future<void> snoozeDose(
     int doseId, {

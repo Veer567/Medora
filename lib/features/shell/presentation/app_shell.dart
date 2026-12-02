@@ -1,0 +1,155 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../../core/theme/app_typography.dart';
+import '../../../core/theme/medirem_theme_tokens.dart';
+import '../../../core/widgets/app_icons.dart';
+import '../../../core/widgets/scan_capsule_button.dart';
+import '../../today/application/today_providers.dart';
+import 'widgets/coming_soon.dart';
+
+/// The bottom-nav shell (spec §3): Today, Medicines, raised Scan capsule,
+/// Insights, Family. Settings is reached from the gear on Today, not a tab.
+class AppShell extends ConsumerWidget {
+  const AppShell({super.key, required this.navigationShell});
+
+  final StatefulNavigationShell navigationShell;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tokens = context.tokens;
+    final bool simple = ref.watch(simpleModeProvider);
+    final MediaQueryData mq = MediaQuery.of(context);
+
+    return MediaQuery(
+      // Simple mode ≈1.25x larger text (persisted settings land in Phase 5).
+      data: mq.copyWith(
+        textScaler: simple ? const TextScaler.linear(1.25) : mq.textScaler,
+      ),
+      child: Scaffold(
+        backgroundColor: tokens.bg,
+        body: navigationShell,
+        bottomNavigationBar: _BottomBar(
+          currentIndex: navigationShell.currentIndex,
+          onSelect: (int i) => navigationShell.goBranch(
+            i,
+            initialLocation: i == navigationShell.currentIndex,
+          ),
+          onScan: () => showComingSoon(
+            context,
+            title: 'Scan a prescription',
+            phaseNote: 'Arrives in Phase 9 (Scan to add)',
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _BottomBar extends StatelessWidget {
+  const _BottomBar({
+    required this.currentIndex,
+    required this.onSelect,
+    required this.onScan,
+  });
+
+  final int currentIndex;
+  final ValueChanged<int> onSelect;
+  final VoidCallback onScan;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    final double inset = MediaQuery.of(context).padding.bottom;
+    const double barHeight = 58;
+    const double raise = 20;
+
+    return SizedBox(
+      height: barHeight + raise + inset,
+      child: Stack(
+        children: <Widget>[
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: Container(
+              height: barHeight + inset,
+              padding: EdgeInsets.only(bottom: inset),
+              decoration: BoxDecoration(
+                color: tokens.card,
+                border: Border(
+                  top: BorderSide(
+                    color: tokens.line,
+                    width: tokens.borderWidth,
+                  ),
+                ),
+              ),
+              child: Row(
+                children: <Widget>[
+                  _item(tokens, AppIconType.home, 'Today', 0),
+                  _item(tokens, AppIconType.pill, 'Medicines', 1),
+                  const SizedBox(width: 76),
+                  _item(tokens, AppIconType.chart, 'Insights', 2),
+                  _item(tokens, AppIconType.users, 'Family', 3),
+                ],
+              ),
+            ),
+          ),
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: Center(
+              child: Semantics(
+                button: true,
+                label: 'Scan a prescription',
+                child: ScanCapsuleButton(onTap: onScan),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _item(
+    MediRemThemeTokens tokens,
+    AppIconType icon,
+    String label,
+    int index,
+  ) {
+    final bool active = index == currentIndex;
+    return Expanded(
+      child: Semantics(
+        button: true,
+        selected: active,
+        label: label,
+        child: InkWell(
+          onTap: () => onSelect(index),
+          child: SizedBox(
+            height: 58,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: <Widget>[
+                AppIcon(
+                  icon,
+                  size: 22,
+                  color: active ? tokens.ink : tokens.mute,
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  label,
+                  style: AppTypography.micro(tokens).copyWith(
+                    color: active ? tokens.ink : tokens.mute,
+                    letterSpacing: 0.2,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

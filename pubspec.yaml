@@ -22,6 +22,8 @@ dependencies:
   timezone: ^0.11.2
   flutter_timezone: ^5.1.1
   app_settings: ^9.0.1
+  # Phase 4 — Today screen. One-shot lid-close SFX, ambient/mix mode (no ducking).
+  audioplayers: ^6.0.0
 
 dev_dependencies:
   flutter_test:
@@ -37,6 +39,9 @@ hooks:
 
 flutter:
   uses-material-design: true
+
+  assets:
+    - assets/sounds/
 
   fonts:
     - family: Fraunces

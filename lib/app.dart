@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'core/audio/sound_service.dart';
 import 'core/constants/app_constants.dart';
 import 'core/logging/app_logger.dart';
 import 'core/routing/app_router.dart';
@@ -30,6 +31,8 @@ class _MediRemAppState extends ConsumerState<MediRemApp> {
     try {
       final NotificationService service = ref.read(notificationServiceProvider);
       await service.init();
+      // Preload the lid-close SFX so it lines up with the animation.
+      await ref.read(soundServiceProvider).init();
 
       final AppDatabase db = ref.read(databaseProvider);
       final DoseRepository doseRepo = ref.read(doseRepositoryProvider);
