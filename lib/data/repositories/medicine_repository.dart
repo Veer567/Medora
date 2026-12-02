@@ -1,7 +1,11 @@
+import 'dart:convert';
+import 'dart:math';
+
 import 'package:drift/drift.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../database/app_database.dart';
+import 'slot_calculator.dart';
 
 final medicineRepositoryProvider = Provider<MedicineRepository>((Ref ref) {
   final db = ref.watch(databaseProvider);
@@ -12,6 +16,53 @@ class MedicineRepository {
   MedicineRepository(this._db);
 
   final AppDatabase _db;
+
+  /// Pure days-left computation per MEDIREM_SPEC.md §3.10 & §3.23.
+  /// Returns `null` for as-needed medicines (which track remaining pill count
+  /// instead of days).
+  static int? computeDaysLeft(Medicine med, List<Schedule> schedules) {
+    if (med.isAsNeeded) {
+      return null;
+    }
+    if (med.stockCount <= 0) {
+      return 0;
+    }
+    double dosesPerDay = 0;
+    for (final Schedule s in schedules) {
+      int timesCount = 1;
+      try {
+        final dynamic decoded = jsonDecode(s.times);
+        if (decoded is List && decoded.isNotEmpty) {
+          timesCount = decoded.length;
+        }
+      } catch (_) {}
+
+      switch (s.ruleType) {
+        case 'weekdays':
+          final int mask = s.weekdaysMask ?? 127;
+          int activeDays = 0;
+          for (int i = 0; i < 7; i++) {
+            if ((mask & (1 << i)) != 0) {
+              activeDays++;
+            }
+          }
+          dosesPerDay += timesCount * (max(1, activeDays) / 7.0);
+          break;
+        case 'everyNDays':
+          final int everyN = max(1, s.everyN ?? 2);
+          dosesPerDay += timesCount / everyN;
+          break;
+        case 'daily':
+        case 'courseDays':
+        default:
+          dosesPerDay += timesCount;
+          break;
+      }
+    }
+    final double dailyConsumption =
+        max(1.0, dosesPerDay) * max(0.5, med.doseAmount);
+    return (med.stockCount / dailyConsumption).floor();
+  }
 
   Stream<List<Medicine>> watchMedicines({int? personId}) {
     final query = _db.select(_db.medicines);
@@ -44,10 +95,54 @@ class MedicineRepository {
     return _db.update(_db.medicines).replace(entry);
   }
 
+  /// Sets stock to [newStock] (clamped >= 0). Raising stock re-arms all refill
+  /// alert thresholds per Spec 3.23.
   Future<void> updateStock(int id, double newStock) async {
-    await (_db.update(_db.medicines)
-          ..where(($MedicinesTable t) => t.id.equals(id)))
-        .write(MedicinesCompanion(stockCount: Value<double>(newStock)));
+    final double clamped = max(0.0, newStock);
+    await _db.transaction(() async {
+      final Medicine? current = await getMedicine(id);
+      final bool raised = current != null && clamped > current.stockCount;
+      await (_db.update(
+        _db.medicines,
+      )..where(($MedicinesTable t) => t.id.equals(id))).write(
+        MedicinesCompanion(
+          stockCount: Value<double>(clamped),
+          lastRefillAlertThreshold: raised
+              ? const Value<int?>(null)
+              : const Value<int?>.absent(),
+          zeroStockAlertSent: clamped > 0
+              ? const Value<bool>(false)
+              : const Value<bool>.absent(),
+          refillSnoozedUntil: raised
+              ? const Value<DateTime?>(null)
+              : const Value<DateTime?>.absent(),
+        ),
+      );
+    });
+  }
+
+  /// Adds [addedAmount] to stock and re-arms refill alert thresholds (Spec 3.23).
+  Future<void> recordRefill(int id, double addedAmount) async {
+    if (addedAmount <= 0) {
+      return;
+    }
+    await _db.transaction(() async {
+      final Medicine? current = await getMedicine(id);
+      if (current == null) {
+        return;
+      }
+      final double updated = current.stockCount + addedAmount;
+      await (_db.update(
+        _db.medicines,
+      )..where(($MedicinesTable t) => t.id.equals(id))).write(
+        MedicinesCompanion(
+          stockCount: Value<double>(updated),
+          lastRefillAlertThreshold: const Value<int?>(null),
+          zeroStockAlertSent: const Value<bool>(false),
+          refillSnoozedUntil: const Value<DateTime?>(null),
+        ),
+      );
+    });
   }
 
   Future<void> pauseMedicine(int id, {DateTime? until}) async {
@@ -72,6 +167,25 @@ class MedicineRepository {
     );
   }
 
+  /// Automatically resumes paused medicines whose `pausedUntil` date has
+  /// arrived (Spec 3.14). Returns the number of medicines resumed.
+  Future<int> autoResumePausedMedicines({DateTime? now}) async {
+    final DateTime today = now ?? DateTime.now();
+    final List<Medicine> paused = await (_db.select(
+      _db.medicines,
+    )..where(($MedicinesTable t) => t.status.equals('paused'))).get();
+
+    int resumed = 0;
+    for (final Medicine m in paused) {
+      final DateTime? until = m.pausedUntil;
+      if (until != null && SlotCalculator.calendarDayDiff(until, today) >= 0) {
+        await resumeMedicine(m.id);
+        resumed++;
+      }
+    }
+    return resumed;
+  }
+
   Future<void> finishMedicine(int id) async {
     await (_db.update(_db.medicines)
           ..where(($MedicinesTable t) => t.id.equals(id)))
@@ -79,7 +193,7 @@ class MedicineRepository {
   }
 
   Future<void> archiveMedicine(int id) async {
-    final current = await getMedicine(id);
+    final Medicine? current = await getMedicine(id);
     await (_db.update(
       _db.medicines,
     )..where(($MedicinesTable t) => t.id.equals(id))).write(
@@ -91,8 +205,8 @@ class MedicineRepository {
   }
 
   Future<void> restoreMedicine(int id) async {
-    final current = await getMedicine(id);
-    final restoreStatus = current?.previousStatus ?? 'active';
+    final Medicine? current = await getMedicine(id);
+    final String restoreStatus = current?.previousStatus ?? 'active';
     await (_db.update(
       _db.medicines,
     )..where(($MedicinesTable t) => t.id.equals(id))).write(
@@ -104,18 +218,19 @@ class MedicineRepository {
   }
 
   Future<int> deleteForever(int id) async {
-    // Delete associated schedule and doses
-    await (_db.delete(
-      _db.doseEvents,
-    )..where(($DoseEventsTable t) => t.medicineId.equals(id))).go();
-    await (_db.delete(
-      _db.schedules,
-    )..where(($SchedulesTable t) => t.medicineId.equals(id))).go();
-    await (_db.delete(
-      _db.asNeededLogs,
-    )..where(($AsNeededLogsTable t) => t.medicineId.equals(id))).go();
-    return (_db.delete(
-      _db.medicines,
-    )..where(($MedicinesTable t) => t.id.equals(id))).go();
+    return _db.transaction(() async {
+      await (_db.delete(
+        _db.doseEvents,
+      )..where(($DoseEventsTable t) => t.medicineId.equals(id))).go();
+      await (_db.delete(
+        _db.schedules,
+      )..where(($SchedulesTable t) => t.medicineId.equals(id))).go();
+      await (_db.delete(
+        _db.asNeededLogs,
+      )..where(($AsNeededLogsTable t) => t.medicineId.equals(id))).go();
+      return (_db.delete(
+        _db.medicines,
+      )..where(($MedicinesTable t) => t.id.equals(id))).go();
+    });
   }
 }

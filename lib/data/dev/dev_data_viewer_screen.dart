@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/formatting/time_formatter.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/theme/medirem_theme_tokens.dart';
 import '../../core/widgets/app_button.dart';
@@ -209,8 +210,12 @@ class _DevDataViewerScreenState extends ConsumerState<DevDataViewerScreen> {
                   }
                   return Column(
                     children: doses.map((DoseEvent d) {
-                      final timeStr =
-                          '${d.plannedAt.hour.toString().padLeft(2, "0")}:${d.plannedAt.minute.toString().padLeft(2, "0")}';
+                      final timeStr = TimeFormatter.formatTime(
+                        d.plannedAt,
+                        systemUses24Hour: MediaQuery.alwaysUse24HourFormatOf(
+                          context,
+                        ),
+                      );
                       final isTaken = d.status == 'taken';
                       return Padding(
                         padding: const EdgeInsets.only(bottom: 8),

@@ -9,6 +9,7 @@ import 'core/theme/theme_mode_provider.dart';
 import 'data/database/app_database.dart';
 import 'data/notifications/notification_service.dart';
 import 'data/repositories/dose_repository.dart';
+import 'data/repositories/medicine_repository.dart';
 import 'data/repositories/settings_repository.dart';
 
 class MediRemApp extends ConsumerStatefulWidget {
@@ -38,12 +39,17 @@ class _MediRemAppState extends ConsumerState<MediRemApp> {
       );
 
       final UserSetting settings = await settingsRepo.getSettings();
+      await ref.read(medicineRepositoryProvider).autoResumePausedMedicines();
       final List<Person> persons = await db.select(db.persons).get();
       for (final Person p in persons) {
-        await doseRepo.generateRollingDoses(personId: p.id);
+        await doseRepo.generateRollingDoses(
+          personId: p.id,
+          dayStartMinutes: settings.dayStartMinutes,
+        );
         await doseRepo.reconcileMissedDoses(
           personId: p.id,
           graceMinutes: settings.graceWindowMinutes,
+          dayStartMinutes: settings.dayStartMinutes,
         );
       }
 

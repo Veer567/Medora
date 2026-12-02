@@ -15,9 +15,12 @@ DoseEvent _dose({
     personId: personId,
     medicineId: medicineId,
     plannedAt: plannedAt,
+    logicalDate: '2026-11-28',
+    timeZoneId: 'UTC',
     amount: 1.0,
     status: status,
     snoozedUntil: snoozedUntil,
+    isEdited: false,
   );
 }
 

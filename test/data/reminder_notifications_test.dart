@@ -24,6 +24,8 @@ Medicine _med({
     instructions: instructions,
     stockCount: 10.0,
     status: 'active',
+    keepHomeTime: false,
+    zeroStockAlertSent: false,
     createdAt: DateTime(2026, 1, 1),
   );
 }

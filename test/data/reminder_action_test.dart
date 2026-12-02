@@ -43,6 +43,7 @@ void main() {
             personId: 1,
             medicineId: medId,
             plannedAt: DateTime(2026, 11, 28, 8, 0),
+            logicalDate: '2026-11-28',
             amount: const Value<double>(1.0),
           ),
         );

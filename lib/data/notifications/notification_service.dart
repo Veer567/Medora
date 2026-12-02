@@ -7,6 +7,7 @@ import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:timezone/data/latest_all.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 
+import '../../core/formatting/time_formatter.dart';
 import '../database/app_database.dart';
 import '../repositories/dose_repository.dart';
 import '../repositories/medicine_repository.dart';
@@ -84,14 +85,16 @@ Future<void> ensureTimezoneConfigured() async {
 // sensitive string is placed in the payload.
 // ---------------------------------------------------------------------------
 
-String formatTimeLabel(DateTime dt) {
-  final String period = dt.hour < 12 ? 'AM' : 'PM';
-  int hour = dt.hour % 12;
-  if (hour == 0) {
-    hour = 12;
-  }
-  final String minute = dt.minute.toString().padLeft(2, '0');
-  return '$hour:$minute $period';
+String formatTimeLabel(
+  DateTime dt, {
+  TimeFormatPreference preference = TimeFormatPreference.system,
+  bool systemUses24Hour = false,
+}) {
+  return TimeFormatter.formatTime(
+    dt,
+    preference: preference,
+    systemUses24Hour: systemUses24Hour,
+  );
 }
 
 String buildReminderTitle(Medicine med) {
