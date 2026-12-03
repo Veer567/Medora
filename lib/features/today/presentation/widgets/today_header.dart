@@ -109,7 +109,10 @@ class TodayHeader extends StatelessWidget {
               width: tokens.borderWidth,
             ),
           ),
-          child: child,
+          child: Padding(
+            padding: const EdgeInsets.all(6),
+            child: FittedBox(fit: BoxFit.scaleDown, child: child),
+          ),
         ),
       ),
     );

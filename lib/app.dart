@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/audio/sound_service.dart';
@@ -37,12 +40,30 @@ class MediRemApp extends ConsumerStatefulWidget {
 
 class _MediRemAppState extends ConsumerState<MediRemApp>
     with WidgetsBindingObserver {
+  bool _orientationChecked = false;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     // Run reminder setup after the first frame so the UI appears immediately.
     WidgetsBinding.instance.addPostFrameCallback((_) => _bootstrapReminders());
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_orientationChecked) {
+      _orientationChecked = true;
+      final double shortestSide = MediaQuery.sizeOf(context).shortestSide;
+      if (shortestSide > 0 && shortestSide < 600) {
+        unawaited(
+          SystemChrome.setPreferredOrientations(<DeviceOrientation>[
+            DeviceOrientation.portraitUp,
+          ]),
+        );
+      }
+    }
   }
 
   @override

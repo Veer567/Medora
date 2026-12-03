@@ -1,40 +1,54 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/formatting/time_formatter.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/medirem_theme_tokens.dart';
 import '../../../../core/widgets/app_button.dart';
-import '../../application/today_view_model.dart';
+import '../../../../data/repositories/slot_calculator.dart';
 
-/// "When did you take it?" sheet (spec §3.13). Returns the chosen time (today,
+/// "When did you take it?" / "When did you take them?" sheet (spec §3.13 /
+/// §3.20 / §3.21). Returns the chosen instant (on the dose's logical day and
 /// not in the future) or null if cancelled.
 Future<DateTime?> showTakenEarlierSheet(
   BuildContext context, {
-  required String medicineName,
+  required String subjectLabel,
   required DateTime plannedAt,
   required DateTime now,
+  int dayStartMinutes = SlotCalculator.defaultDayStartMinutes,
+  TimeFormatPreference timeFormat = TimeFormatPreference.system,
+  String titleText = 'When did you take it?',
 }) {
   return showModalBottomSheet<DateTime>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
     builder: (BuildContext ctx) => _TakenEarlierSheet(
-      medicineName: medicineName,
+      subjectLabel: subjectLabel,
       plannedAt: plannedAt,
       now: now,
+      dayStartMinutes: dayStartMinutes,
+      timeFormat: timeFormat,
+      titleText: titleText,
     ),
   );
 }
 
 class _TakenEarlierSheet extends StatefulWidget {
   const _TakenEarlierSheet({
-    required this.medicineName,
+    required this.subjectLabel,
     required this.plannedAt,
     required this.now,
+    required this.dayStartMinutes,
+    required this.timeFormat,
+    required this.titleText,
   });
 
-  final String medicineName;
+  final String subjectLabel;
   final DateTime plannedAt;
   final DateTime now;
+  final int dayStartMinutes;
+  final TimeFormatPreference timeFormat;
+  final String titleText;
 
   @override
   State<_TakenEarlierSheet> createState() => _TakenEarlierSheetState();
@@ -54,12 +68,15 @@ class _TakenEarlierSheetState extends State<_TakenEarlierSheet> {
     if (t == null) {
       return;
     }
-    final DateTime candidate = DateTime(
-      widget.now.year,
-      widget.now.month,
-      widget.now.day,
+    final DateTime logicalDay = SlotCalculator.logicalDateOf(
+      widget.now,
+      dayStartMinutes: widget.dayStartMinutes,
+    );
+    final DateTime candidate = SlotCalculator.resolvePlannedDateTime(
+      logicalDay,
       t.hour,
       t.minute,
+      dayStartMinutes: widget.dayStartMinutes,
     );
     setState(() {
       if (candidate.isAfter(widget.now)) {
@@ -74,6 +91,18 @@ class _TakenEarlierSheetState extends State<_TakenEarlierSheet> {
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
+    final bool sys24 = MediaQuery.alwaysUse24HourFormatOf(context);
+    final String plannedLabel = TimeFormatter.formatTime(
+      widget.plannedAt,
+      preference: widget.timeFormat,
+      systemUses24Hour: sys24,
+    );
+    final String selectedLabel = TimeFormatter.formatTime(
+      _selected,
+      preference: widget.timeFormat,
+      systemUses24Hour: sys24,
+    );
+
     return SafeArea(
       child: Container(
         margin: const EdgeInsets.all(12),
@@ -87,13 +116,10 @@ class _TakenEarlierSheetState extends State<_TakenEarlierSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            Text(
-              'When did you take it?',
-              style: AppTypography.serifHeader(tokens),
-            ),
+            Text(widget.titleText, style: AppTypography.serifHeader(tokens)),
             const SizedBox(height: 6),
             Text(
-              '${widget.medicineName} · planned ${formatClockTime(widget.plannedAt)}',
+              '${widget.subjectLabel} · planned $plannedLabel',
               style: AppTypography.small(tokens),
             ),
             const SizedBox(height: 16),
@@ -116,10 +142,7 @@ class _TakenEarlierSheetState extends State<_TakenEarlierSheet> {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: <Widget>[
-                    Text(
-                      formatClockTime(_selected),
-                      style: AppTypography.bodyBold(tokens),
-                    ),
+                    Text(selectedLabel, style: AppTypography.bodyBold(tokens)),
                     Text('Change', style: AppTypography.small(tokens)),
                   ],
                 ),

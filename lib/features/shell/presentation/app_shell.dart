@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -21,15 +23,23 @@ class AppShell extends ConsumerWidget {
     final tokens = context.tokens;
     final bool simple = ref.watch(simpleModeProvider);
     final MediaQueryData mq = MediaQuery.of(context);
+    final double currentScale = mq.textScaler.scale(1.0);
 
     return MediaQuery(
-      // Simple mode ≈1.25x larger text (persisted settings land in Phase 5).
+      // Simple mode boosts text by 1.25x without shrinking OS scales > 1.25x.
       data: mq.copyWith(
-        textScaler: simple ? const TextScaler.linear(1.25) : mq.textScaler,
+        textScaler: simple
+            ? TextScaler.linear(math.max(currentScale * 1.25, 1.25))
+            : mq.textScaler,
       ),
       child: Scaffold(
         backgroundColor: tokens.bg,
-        body: navigationShell,
+        body: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 560),
+            child: navigationShell,
+          ),
+        ),
         bottomNavigationBar: _BottomBar(
           currentIndex: navigationShell.currentIndex,
           onSelect: (int i) => navigationShell.goBranch(
@@ -85,14 +95,19 @@ class _BottomBar extends StatelessWidget {
                   ),
                 ),
               ),
-              child: Row(
-                children: <Widget>[
-                  _item(tokens, AppIconType.home, 'Today', 0),
-                  _item(tokens, AppIconType.pill, 'Medicines', 1),
-                  const SizedBox(width: 76),
-                  _item(tokens, AppIconType.chart, 'Insights', 2),
-                  _item(tokens, AppIconType.users, 'Family', 3),
-                ],
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 560),
+                  child: Row(
+                    children: <Widget>[
+                      _item(tokens, AppIconType.home, 'Today', 0),
+                      _item(tokens, AppIconType.pill, 'Medicines', 1),
+                      const SizedBox(width: 76),
+                      _item(tokens, AppIconType.chart, 'Insights', 2),
+                      _item(tokens, AppIconType.users, 'Family', 3),
+                    ],
+                  ),
+                ),
               ),
             ),
           ),

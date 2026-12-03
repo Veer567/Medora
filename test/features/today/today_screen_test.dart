@@ -15,6 +15,8 @@ Future<int> _addMed(
   AppDatabase db, {
   required String name,
   String shape = 'capsule',
+  String instructions = '',
+  double stockCount = 30,
 }) {
   return db
       .into(db.medicines)
@@ -26,7 +28,8 @@ Future<int> _addMed(
           genericName: name.toLowerCase(),
           colorHex: '#4F7CAC',
           shape: shape,
-          stockCount: const Value<double>(30),
+          instructions: Value<String>(instructions),
+          stockCount: Value<double>(stockCount),
         ),
       );
 }
@@ -178,6 +181,186 @@ void main() {
     expect(find.text('Missed at 8:00 AM'), findsOneWidget);
     expect(find.text('I took it'), findsOneWidget);
     expect(find.text('Skip'), findsOneWidget);
+
+    await _disposeTree(tester);
+  });
+
+  testWidgets(
+    'group Take all takes every pending dose and single Undo restores all',
+    (WidgetTester tester) async {
+      final int m1 = await _addMed(db, name: 'Amlodipine', stockCount: 30);
+      final int m2 = await _addMed(
+        db,
+        name: 'Metformin',
+        shape: 'oval',
+        stockCount: 20,
+      );
+      await _addDose(db, medicineId: m1, plannedAt: _at(13, 30));
+      await _addDose(db, medicineId: m2, plannedAt: _at(13, 30));
+
+      await _launch(tester, db);
+
+      expect(find.text('1:30 PM · 2 medicines'), findsOneWidget);
+      expect(find.text('Take all'), findsOneWidget);
+
+      await tester.tap(find.text('Take all'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      expect(find.text('2 medicines taken'), findsOneWidget);
+      expect(find.text('Undo'), findsOneWidget);
+      expect(find.text('Change time'), findsNWidgets(2));
+
+      List<Medicine> medsAfterTake = await db.select(db.medicines).get();
+      expect(
+        medsAfterTake.firstWhere((Medicine m) => m.id == m1).stockCount,
+        29,
+      );
+      expect(
+        medsAfterTake.firstWhere((Medicine m) => m.id == m2).stockCount,
+        19,
+      );
+
+      await tester.tap(find.text('Undo'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      expect(find.text('Take all'), findsOneWidget);
+      medsAfterTake = await db.select(db.medicines).get();
+      expect(
+        medsAfterTake.firstWhere((Medicine m) => m.id == m1).stockCount,
+        30,
+      );
+      expect(
+        medsAfterTake.firstWhere((Medicine m) => m.id == m2).stockCount,
+        20,
+      );
+
+      await tester.pump(const Duration(seconds: 5));
+      await _disposeTree(tester);
+    },
+  );
+
+  testWidgets(
+    'shows neutral notice when grouped doses have conflicting instructions',
+    (WidgetTester tester) async {
+      final int m1 = await _addMed(
+        db,
+        name: 'Metformin',
+        instructions: 'With food',
+      );
+      final int m2 = await _addMed(
+        db,
+        name: 'Levothyroxine',
+        instructions: 'Empty stomach',
+      );
+      await _addDose(db, medicineId: m1, plannedAt: _at(13, 30));
+      await _addDose(db, medicineId: m2, plannedAt: _at(13, 30));
+
+      await _launch(tester, db);
+
+      expect(
+        find.text('These have different instructions. Check each one.'),
+        findsOneWidget,
+      );
+
+      await _disposeTree(tester);
+    },
+  );
+
+  testWidgets('compact compartment grid summarizes 4, 6, and 8 pills', (
+    WidgetTester tester,
+  ) async {
+    for (int i = 1; i <= 4; i++) {
+      final int id = await _addMed(db, name: 'AfternoonMed$i');
+      await _addDose(db, medicineId: id, plannedAt: _at(13, 30));
+    }
+    for (int i = 1; i <= 6; i++) {
+      final int id = await _addMed(db, name: 'EveningMed$i');
+      await _addDose(db, medicineId: id, plannedAt: _at(20, 0));
+    }
+    for (int i = 1; i <= 8; i++) {
+      final int id = await _addMed(db, name: 'NightMed$i');
+      await _addDose(db, medicineId: id, plannedAt: _at(22, 0));
+    }
+
+    await _launch(tester, db);
+
+    expect(find.text('4 pills'), findsOneWidget);
+    await tester.tap(find.text('EVENING'));
+    await tester.pumpAndSettle();
+    expect(find.text('6 pills'), findsOneWidget);
+    await tester.tap(find.text('NIGHT'));
+    await tester.pumpAndSettle();
+    expect(find.text('8 pills (6 shown)'), findsOneWidget);
+
+    await _disposeTree(tester);
+  });
+
+  testWidgets(
+    'uses 2x2 tray grid at 200% text scale without clipping on 360dp phone',
+    (WidgetTester tester) async {
+      final int m1 = await _addMed(db, name: 'Amlodipine');
+      final int m2 = await _addMed(db, name: 'Vitamin D3', shape: 'tablet');
+      await _addDose(db, medicineId: m1, plannedAt: _at(13, 30));
+      await _addDose(db, medicineId: m2, plannedAt: _at(20, 0));
+
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            databaseProvider.overrideWithValue(db),
+            clockProvider.overrideWithValue(() => _now),
+            reducedMotionProvider.overrideWithValue(true),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.lightTheme,
+            builder: (BuildContext ctx, Widget? child) => MediaQuery(
+              data: MediaQuery.of(
+                ctx,
+              ).copyWith(textScaler: const TextScaler.linear(2.0)),
+              child: child!,
+            ),
+            home: const TodayScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final Offset morningPos = tester.getTopLeft(find.text('MORNING'));
+      final Offset afternoonPos = tester.getTopLeft(find.text('AFTERNOON'));
+      final Offset eveningPos = tester.getTopLeft(find.text('EVENING'));
+      final Offset nightPos = tester.getTopLeft(find.text('NIGHT'));
+      expect(afternoonPos.dx, greaterThan(morningPos.dx + 40));
+      expect(afternoonPos.dy, closeTo(morningPos.dy, 10));
+      expect(eveningPos.dy, greaterThan(morningPos.dy + 40));
+      expect(nightPos.dx, greaterThan(eveningPos.dx + 40));
+      expect(nightPos.dy, closeTo(eveningPos.dy, 10));
+      expect(tester.takeException(), isNull);
+
+      await _disposeTree(tester);
+    },
+  );
+
+  testWidgets('tapping Yesterday opens Phase 7 placeholder', (
+    WidgetTester tester,
+  ) async {
+    final int m1 = await _addMed(db, name: 'Amlodipine');
+    await _addDose(db, medicineId: m1, plannedAt: _at(13, 30));
+
+    await _launch(tester, db);
+
+    await tester.tap(find.text('Yesterday'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Yesterday\'s history'), findsOneWidget);
+    expect(
+      find.text('Arrives in Phase 7 (Insights & history)'),
+      findsOneWidget,
+    );
 
     await _disposeTree(tester);
   });

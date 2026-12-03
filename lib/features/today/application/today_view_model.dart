@@ -27,6 +27,42 @@ class DoseVm {
   int get id => dose.id;
 }
 
+/// Derived group of doses sharing a person and planned instant (Spec 3.20).
+class DoseGroupVm {
+  const DoseGroupVm({required this.plannedAt, required this.doses});
+
+  final DateTime plannedAt;
+  final List<DoseVm> doses;
+
+  bool get isMulti => doses.length >= 2;
+
+  List<DoseVm> get pendingDoses => doses
+      .where((DoseVm d) => d.status == DoseDisplayStatus.pending)
+      .toList(growable: false);
+
+  List<DoseVm> get missedDoses => doses
+      .where((DoseVm d) => d.status == DoseDisplayStatus.missed)
+      .toList(growable: false);
+
+  List<DoseVm> get unresolvedDoses => doses
+      .where(
+        (DoseVm d) =>
+            d.status == DoseDisplayStatus.pending ||
+            d.status == DoseDisplayStatus.missed,
+      )
+      .toList(growable: false);
+
+  /// True when 2+ unresolved doses carry distinct non-empty instructions
+  /// (e.g. "With food" vs "Empty stomach") per Spec 3.20.
+  bool get hasConflictingInstructions {
+    final Set<String> distinct = unresolvedDoses
+        .map((DoseVm d) => d.medicine.instructions.trim().toLowerCase())
+        .where((String s) => s.isNotEmpty)
+        .toSet();
+    return distinct.length >= 2;
+  }
+}
+
 class SlotVm {
   const SlotVm({required this.index, required this.name, required this.doses});
 
@@ -42,6 +78,31 @@ class SlotVm {
       )
       .toList();
 
+  /// Doses grouped by planned instant (Spec 3.20).
+  List<DoseGroupVm> get groups {
+    if (doses.isEmpty) {
+      return const <DoseGroupVm>[];
+    }
+    final Map<int, List<DoseVm>> byEpoch = <int, List<DoseVm>>{};
+    final List<int> order = <int>[];
+    for (final DoseVm d in doses) {
+      final int key = d.dose.plannedAt.millisecondsSinceEpoch ~/ 1000;
+      if (!byEpoch.containsKey(key)) {
+        order.add(key);
+        byEpoch[key] = <DoseVm>[];
+      }
+      byEpoch[key]!.add(d);
+    }
+    return order
+        .map(
+          (int k) => DoseGroupVm(
+            plannedAt: byEpoch[k]!.first.dose.plannedAt,
+            doses: byEpoch[k]!,
+          ),
+        )
+        .toList(growable: false);
+  }
+
   bool get hasDoses => doses.isNotEmpty;
 
   /// A compartment is "done" when it held doses and none remain unresolved.
@@ -56,9 +117,6 @@ class SlotVm {
     if (u.isEmpty) {
       return null;
     }
-    u.sort(
-      (DoseVm a, DoseVm b) => a.dose.plannedAt.compareTo(b.dose.plannedAt),
-    );
     return u.first.dose.plannedAt;
   }
 }
@@ -119,6 +177,8 @@ TodayView buildTodayView({
     for (final Medicine m in medicines) m.id: m,
   };
   final int grace = settings?.graceWindowMinutes ?? 60;
+  final int dayStart =
+      settings?.dayStartMinutes ?? SlotCalculator.defaultDayStartMinutes;
 
   final List<List<DoseVm>> buckets = <List<DoseVm>>[
     <DoseVm>[],
@@ -132,7 +192,10 @@ TodayView buildTodayView({
     if (m == null || m.status != 'active') {
       continue; // only active medicines appear on the tray
     }
-    final int slot = SlotCalculator.slotOf(d.plannedAt, settings: settings);
+    final int slot = SlotCalculator.slotOf(
+      d.plannedAt,
+      dayStartMinutes: dayStart,
+    );
     final DoseDisplayStatus status = _displayStatus(d, now, grace);
     final bool isDue = d.status == 'pending' && !d.plannedAt.isAfter(now);
     int? late;
@@ -155,9 +218,18 @@ TodayView buildTodayView({
 
   final List<SlotVm> slotVms = <SlotVm>[];
   for (int i = 0; i < 4; i++) {
-    buckets[i].sort(
-      (DoseVm a, DoseVm b) => a.dose.plannedAt.compareTo(b.dose.plannedAt),
-    );
+    buckets[i].sort((DoseVm a, DoseVm b) {
+      final int ma = SlotCalculator.logicalMinutesOf(
+        a.dose.plannedAt,
+        dayStartMinutes: dayStart,
+      );
+      final int mb = SlotCalculator.logicalMinutesOf(
+        b.dose.plannedAt,
+        dayStartMinutes: dayStart,
+      );
+      final int cmp = ma.compareTo(mb);
+      return cmp != 0 ? cmp : a.dose.id.compareTo(b.dose.id);
+    });
     slotVms.add(
       SlotVm(index: i, name: SlotCalculator.slotNames[i], doses: buckets[i]),
     );
@@ -179,7 +251,7 @@ TodayView buildTodayView({
 
   return TodayView(
     slots: slotVms,
-    currentSlot: SlotCalculator.slotOf(now, settings: settings),
+    currentSlot: SlotCalculator.slotOf(now, dayStartMinutes: dayStart),
     pillsLeft: pillsLeft,
     missedCount: missedCount,
     hasAnyDoses: all.isNotEmpty,
@@ -187,18 +259,8 @@ TodayView buildTodayView({
 }
 
 // ---------------------------------------------------------------------------
-// Formatting helpers (pure).
+// Amount / unit / greeting helpers (time & date live in TimeFormatter).
 // ---------------------------------------------------------------------------
-
-String formatClockTime(DateTime dt) {
-  final String period = dt.hour < 12 ? 'AM' : 'PM';
-  int hour = dt.hour % 12;
-  if (hour == 0) {
-    hour = 12;
-  }
-  final String minute = dt.minute.toString().padLeft(2, '0');
-  return '$hour:$minute $period';
-}
 
 String formatAmount(double amount) {
   final int whole = amount.floor();
@@ -237,41 +299,18 @@ String lateLabel(int minutes) {
   return m == 0 ? '$h h late' : '$h h $m min late';
 }
 
-const List<String> _weekdays = <String>[
-  'Monday',
-  'Tuesday',
-  'Wednesday',
-  'Thursday',
-  'Friday',
-  'Saturday',
-  'Sunday',
-];
-const List<String> _months = <String>[
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-];
-
-/// e.g. "Monday, 23 November".
-String formatLongDate(DateTime d) {
-  return '${_weekdays[d.weekday - 1]}, ${d.day} ${_months[d.month - 1]}';
-}
-
-String partOfDayGreeting(DateTime now) {
-  final int h = now.hour;
-  if (h < 12) {
+String partOfDayGreeting(
+  DateTime now, {
+  int dayStartMinutes = SlotCalculator.defaultDayStartMinutes,
+}) {
+  final int mins = now.hour * 60 + now.minute;
+  if (mins < dayStartMinutes) {
+    return 'Good evening';
+  }
+  if (now.hour < 12) {
     return 'Good morning';
   }
-  if (h < 17) {
+  if (now.hour < 17) {
     return 'Good afternoon';
   }
   return 'Good evening';

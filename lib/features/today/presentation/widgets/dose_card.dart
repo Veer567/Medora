@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/formatting/time_formatter.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/color_hex.dart';
 import '../../../../core/theme/medirem_theme_tokens.dart';
@@ -9,9 +10,9 @@ import '../../../../core/widgets/app_icons.dart';
 import '../../../../core/widgets/pill_view.dart';
 import '../../application/today_view_model.dart';
 
-/// A single dose card on Today (spec §3.1 / §3.13), tinted by the medicine's
-/// colour. Renders pending / due / missed / taken / skipped states and plays the
-/// 380 ms "pill falls" animation before committing a Taken tap.
+/// A single dose card on Today (spec §3.1 / §3.13 / §3.20), tinted by the
+/// medicine's colour. Plays the 380 ms "pill falls" animation on Taken or
+/// when triggered simultaneously by a group Take all.
 class DoseCard extends StatefulWidget {
   const DoseCard({
     super.key,
@@ -22,10 +23,16 @@ class DoseCard extends StatefulWidget {
     required this.onSkip,
     required this.onTakenEarlier,
     required this.onChangeTime,
+    this.timeFormat = TimeFormatPreference.system,
+    this.falling = false,
   });
 
   final DoseVm vm;
   final bool reducedMotion;
+  final TimeFormatPreference timeFormat;
+
+  /// When true, triggers the 380 ms pill-fall visual (used for group Take all).
+  final bool falling;
 
   /// Commit a "taken now". Awaited after the fall animation finishes.
   final Future<void> Function() onTake;
@@ -51,6 +58,16 @@ class _DoseCardState extends State<DoseCard>
   bool _committing = false;
 
   @override
+  void didUpdateWidget(DoseCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.falling && !oldWidget.falling && !widget.reducedMotion) {
+      _fall.forward(from: 0);
+    } else if (!widget.falling && oldWidget.falling && !_committing) {
+      _fall.reset();
+    }
+  }
+
+  @override
   void dispose() {
     _fall.dispose();
     super.dispose();
@@ -65,13 +82,18 @@ class _DoseCardState extends State<DoseCard>
       await _fall.forward(from: 0);
     }
     await widget.onTake();
-    // After the DB updates the stream rebuilds this card into the taken state.
     if (mounted) {
       _fall.reset();
-      _committing = false;
-    } else {
-      _committing = false;
     }
+    _committing = false;
+  }
+
+  String _fmt(BuildContext context, DateTime dt) {
+    return TimeFormatter.formatTime(
+      dt,
+      preference: widget.timeFormat,
+      systemUses24Hour: MediaQuery.alwaysUse24HourFormatOf(context),
+    );
   }
 
   @override
@@ -87,19 +109,19 @@ class _DoseCardState extends State<DoseCard>
         ? AppCardBorderType.alert
         : AppCardBorderType.standard;
 
-    final String subtitleTime = formatClockTime(vm.dose.plannedAt);
+    final String subtitleTime = _fmt(context, vm.dose.plannedAt);
     final String amount =
         '${formatAmount(vm.dose.amount)} ${unitLabel(vm.dose.amount, vm.medicine.unit)}';
     final String note = vm.medicine.instructions.trim();
     final String snoozed = vm.dose.snoozedUntil != null
-        ? ' · snoozed until ${formatClockTime(vm.dose.snoozedUntil!)}'
+        ? ' · snoozed until ${_fmt(context, vm.dose.snoozedUntil!)}'
         : '';
     final String subtitle =
         '$subtitleTime · $amount${note.isEmpty ? '' : ' · $note'}$snoozed';
 
     return Semantics(
       container: true,
-      label: _semanticLabel(vm),
+      label: _semanticLabel(context, vm),
       child: Padding(
         padding: const EdgeInsets.only(top: 10),
         child: Opacity(
@@ -141,9 +163,9 @@ class _DoseCardState extends State<DoseCard>
                     ),
                   ],
                 ),
-                if (missed) ..._missed(tokens),
+                if (missed) ..._missed(context, tokens),
                 if (vm.status == DoseDisplayStatus.pending) ..._pending(tokens),
-                if (taken) ..._taken(tokens, vm),
+                if (taken) ..._taken(context, tokens, vm),
                 if (skipped) ...<Widget>[
                   const SizedBox(height: 8),
                   Text('Skipped', style: AppTypography.small(tokens)),
@@ -200,18 +222,20 @@ class _DoseCardState extends State<DoseCard>
     ];
   }
 
-  List<Widget> _missed(MediRemThemeTokens tokens) {
+  List<Widget> _missed(BuildContext context, MediRemThemeTokens tokens) {
     return <Widget>[
       const SizedBox(height: 8),
       Row(
         children: <Widget>[
           AppIcon(AppIconType.alert, size: 16, color: tokens.miss),
           const SizedBox(width: 6),
-          Text(
-            'Missed at ${formatClockTime(widget.vm.dose.plannedAt)}',
-            style: AppTypography.small(
-              tokens,
-            ).copyWith(color: tokens.miss, fontWeight: FontWeight.w700),
+          Expanded(
+            child: Text(
+              'Missed at ${_fmt(context, widget.vm.dose.plannedAt)}',
+              style: AppTypography.small(
+                tokens,
+              ).copyWith(color: tokens.miss, fontWeight: FontWeight.w700),
+            ),
           ),
         ],
       ),
@@ -236,9 +260,13 @@ class _DoseCardState extends State<DoseCard>
     ];
   }
 
-  List<Widget> _taken(MediRemThemeTokens tokens, DoseVm vm) {
+  List<Widget> _taken(
+    BuildContext context,
+    MediRemThemeTokens tokens,
+    DoseVm vm,
+  ) {
     final String when = vm.dose.takenAt != null
-        ? ' ${formatClockTime(vm.dose.takenAt!)}'
+        ? ' ${_fmt(context, vm.dose.takenAt!)}'
         : '';
     final String late = vm.lateMinutes != null
         ? ' · ${lateLabel(vm.lateMinutes!)}'
@@ -249,11 +277,13 @@ class _DoseCardState extends State<DoseCard>
         children: <Widget>[
           AppIcon(AppIconType.check, size: 16, color: tokens.ok),
           const SizedBox(width: 6),
-          Text(
-            'Taken$when$late',
-            style: AppTypography.small(
-              tokens,
-            ).copyWith(color: tokens.ok, fontWeight: FontWeight.w700),
+          Expanded(
+            child: Text(
+              'Taken$when$late',
+              style: AppTypography.small(
+                tokens,
+              ).copyWith(color: tokens.ok, fontWeight: FontWeight.w700),
+            ),
           ),
         ],
       ),
@@ -283,17 +313,17 @@ class _DoseCardState extends State<DoseCard>
     );
   }
 
-  String _semanticLabel(DoseVm vm) {
+  String _semanticLabel(BuildContext context, DoseVm vm) {
     final String name = '${vm.medicine.name} ${vm.medicine.strength}'.trim();
     switch (vm.status) {
       case DoseDisplayStatus.missed:
-        return '$name, missed at ${formatClockTime(vm.dose.plannedAt)}';
+        return '$name, missed at ${_fmt(context, vm.dose.plannedAt)}';
       case DoseDisplayStatus.taken:
         return '$name, taken';
       case DoseDisplayStatus.skipped:
         return '$name, skipped';
       case DoseDisplayStatus.pending:
-        return '$name, due ${formatClockTime(vm.dose.plannedAt)}';
+        return '$name, due ${_fmt(context, vm.dose.plannedAt)}';
     }
   }
 }

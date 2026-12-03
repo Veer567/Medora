@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../../../core/formatting/time_formatter.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/color_hex.dart';
 import '../../../../core/theme/medirem_theme_tokens.dart';
@@ -9,8 +10,10 @@ import '../../../../core/widgets/app_icons.dart';
 import '../../../../core/widgets/pill_view.dart';
 import '../../application/today_view_model.dart';
 
-/// One tray compartment (spec §3.1): open/selected, closed-with-lid, done, or
-/// missed. Plays the 550 ms lid-drop on completion and sways overdue pills.
+/// One tray compartment (spec §3.1 / §3.20 / §3.24):
+/// - Open/selected: 1..3 pills stacked with names, or 4+ in a 2-col compact grid
+/// - Closed-with-lid, done, or missed states
+/// - 550 ms lid-drop on completion and sway on overdue pills.
 class CompartmentView extends StatefulWidget {
   const CompartmentView({
     super.key,
@@ -19,6 +22,8 @@ class CompartmentView extends StatefulWidget {
     required this.isCurrent,
     required this.reducedMotion,
     required this.onTap,
+    this.timeFormat = TimeFormatPreference.system,
+    this.height = 178,
     this.onBecameDone,
   });
 
@@ -27,6 +32,8 @@ class CompartmentView extends StatefulWidget {
   final bool isCurrent;
   final bool reducedMotion;
   final VoidCallback onTap;
+  final TimeFormatPreference timeFormat;
+  final double height;
 
   /// Fired once (post-frame) when this compartment transitions to done.
   final VoidCallback? onBecameDone;
@@ -57,6 +64,13 @@ class _CompartmentViewState extends State<CompartmentView>
   @override
   void didUpdateWidget(CompartmentView old) {
     super.didUpdateWidget(old);
+    if (widget.reducedMotion != old.reducedMotion) {
+      if (widget.reducedMotion) {
+        _sway.stop();
+      } else if (!_sway.isAnimating) {
+        _sway.repeat();
+      }
+    }
     final bool becameDone = widget.slot.isDone && !old.slot.isDone;
     if (becameDone) {
       if (widget.reducedMotion) {
@@ -87,6 +101,7 @@ class _CompartmentViewState extends State<CompartmentView>
     final bool done = slot.isDone;
     final bool showLidClosed =
         !done && slot.unresolved.isNotEmpty && !widget.selected;
+    final bool sys24 = MediaQuery.alwaysUse24HourFormatOf(context);
 
     final Color borderColor = widget.selected
         ? tokens.ink
@@ -99,7 +114,7 @@ class _CompartmentViewState extends State<CompartmentView>
       child: GestureDetector(
         onTap: widget.onTap,
         child: Container(
-          height: 178,
+          height: widget.height,
           decoration: BoxDecoration(
             color: tokens.bg,
             borderRadius: BorderRadius.circular(tokens.radiusCompartment),
@@ -135,7 +150,11 @@ class _CompartmentViewState extends State<CompartmentView>
                     children: <Widget>[
                       Text(
                         slot.nextTime != null
-                            ? formatClockTime(slot.nextTime!)
+                            ? TimeFormatter.formatTime(
+                                slot.nextTime!,
+                                preference: widget.timeFormat,
+                                systemUses24Hour: sys24,
+                              )
                             : '',
                         style: AppTypography.bodyBold(tokens),
                       ),
@@ -207,6 +226,9 @@ class _CompartmentViewState extends State<CompartmentView>
     if (pills.isEmpty) {
       return const SizedBox.shrink();
     }
+    if (pills.length >= 4) {
+      return _compactGrid(tokens, pills);
+    }
     return SingleChildScrollView(
       padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 6),
       child: Column(
@@ -216,33 +238,87 @@ class _CompartmentViewState extends State<CompartmentView>
     );
   }
 
-  Widget _pill(MediRemThemeTokens tokens, DoseVm d) {
+  /// Spec 3.20: with 4 or more pending pills, switch to a compact 2-column
+  /// grid of up to 6 pills with the caption "N pills" (or "N pills (6 shown)").
+  Widget _compactGrid(MediRemThemeTokens tokens, List<DoseVm> pills) {
+    final List<DoseVm> visible = pills.take(6).toList(growable: false);
+    final String caption = pills.length > 6
+        ? '${pills.length} pills (6 shown)'
+        : '${pills.length} pills';
+    final List<Widget> rows = <Widget>[];
+    for (int i = 0; i < visible.length; i += 2) {
+      rows.add(
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            _pillGraphic(visible[i]),
+            if (i + 1 < visible.length) ...<Widget>[
+              const SizedBox(width: 8),
+              _pillGraphic(visible[i + 1]),
+            ],
+          ],
+        ),
+      );
+    }
+
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              for (int r = 0; r < rows.length; r++) ...<Widget>[
+                if (r > 0) const SizedBox(height: 8),
+                rows[r],
+              ],
+              const SizedBox(height: 6),
+              Text(
+                caption,
+                textAlign: TextAlign.center,
+                style: AppTypography.micro(
+                  tokens,
+                ).copyWith(color: tokens.ink, letterSpacing: 0),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _pillGraphic(DoseVm d) {
     final Color color = colorFromHex(d.medicine.colorHex);
     final PillShape shape = PillShape.fromString(d.medicine.shape);
     final bool sway = widget.selected && d.isDue && !widget.reducedMotion;
 
-    Widget pill = PillView(color: color, shape: shape, rotate: !sway);
-    if (sway) {
-      pill = AnimatedBuilder(
-        animation: _sway,
-        builder: (BuildContext context, Widget? child) {
-          final double phase = math.sin(_sway.value * 2 * math.pi);
-          final double deg = -26.5 + 8.5 * phase; // -35..-18
-          final double lift = -3 * ((phase + 1) / 2);
-          return Transform.translate(
-            offset: Offset(0, lift),
-            child: Transform.rotate(angle: deg * math.pi / 180, child: child),
-          );
-        },
-        child: PillView(color: color, shape: shape, rotate: false),
-      );
+    if (!sway) {
+      return PillView(color: color, shape: shape, rotate: true);
     }
+    return AnimatedBuilder(
+      animation: _sway,
+      builder: (BuildContext context, Widget? child) {
+        final double phase = math.sin(_sway.value * 2 * math.pi);
+        final double deg = -26.5 + 8.5 * phase; // -35..-18
+        final double lift = -3 * ((phase + 1) / 2);
+        return Transform.translate(
+          offset: Offset(0, lift),
+          child: Transform.rotate(angle: deg * math.pi / 180, child: child),
+        );
+      },
+      child: PillView(color: color, shape: shape, rotate: false),
+    );
+  }
+
+  Widget _pill(MediRemThemeTokens tokens, DoseVm d) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          pill,
+          _pillGraphic(d),
           const SizedBox(height: 4),
           SizedBox(
             width: 70,

@@ -280,27 +280,20 @@ class _AppIconPainter extends CustomPainter {
         break;
 
       case AppIconType.gear:
-        // circle cx="12" cy="12" r="3"
-        // M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1
-        canvas.drawCircle(const Offset(12, 12), 3, strokePaint);
-        final Path spokes = Path()
-          ..moveTo(12, 2)
-          ..lineTo(12, 5)
-          ..moveTo(12, 19)
-          ..lineTo(12, 22)
-          ..moveTo(2, 12)
-          ..lineTo(5, 12)
-          ..moveTo(19, 12)
-          ..lineTo(22, 12)
-          ..moveTo(4.9, 4.9)
-          ..lineTo(7.0, 7.0)
-          ..moveTo(17, 17)
-          ..lineTo(19.1, 19.1)
-          ..moveTo(4.9, 19.1)
-          ..lineTo(7.0, 17.0)
-          ..moveTo(17, 7.0)
-          ..lineTo(19.1, 4.9);
-        canvas.drawPath(spokes, strokePaint);
+        // Sliders icon per Spec 3.11 & demo:
+        // M4 7h9M17 7h3M4 17h3M11 17h9 + circles (15,7 r=2) & (9,17 r=2)
+        final Path sliders = Path()
+          ..moveTo(4, 7)
+          ..lineTo(13, 7)
+          ..moveTo(17, 7)
+          ..lineTo(20, 7)
+          ..moveTo(4, 17)
+          ..lineTo(7, 17)
+          ..moveTo(11, 17)
+          ..lineTo(20, 17);
+        canvas.drawPath(sliders, strokePaint);
+        canvas.drawCircle(const Offset(15, 7), 2, strokePaint);
+        canvas.drawCircle(const Offset(9, 17), 2, strokePaint);
         break;
 
       case AppIconType.plus:

@@ -7,6 +7,7 @@ Medicine _med({
   String shape = 'capsule',
   String unit = 'tablet',
   String status = 'active',
+  String instructions = '',
 }) {
   return Medicine(
     id: id,
@@ -19,7 +20,7 @@ Medicine _med({
     doseAmount: 1.0,
     unit: unit,
     isAsNeeded: false,
-    instructions: '',
+    instructions: instructions,
     stockCount: 10,
     status: status,
     keepHomeTime: false,
@@ -133,13 +134,58 @@ void main() {
       );
       expect(v.slots[1].doses.single.lateMinutes, 25);
     });
+
+    test('groups doses by plannedAt and detects conflicting instructions', () {
+      final List<Medicine> meds = <Medicine>[
+        _med(id: 1, instructions: 'With food'),
+        _med(id: 2, instructions: 'Empty stomach'),
+        _med(id: 3, instructions: 'With food'),
+      ];
+      final List<DoseEvent> doses = <DoseEvent>[
+        _dose(id: 1, medicineId: 1, plannedAt: DateTime(2026, 11, 23, 8, 0)),
+        _dose(id: 2, medicineId: 2, plannedAt: DateTime(2026, 11, 23, 8, 0)),
+        _dose(id: 3, medicineId: 3, plannedAt: DateTime(2026, 11, 23, 20, 0)),
+      ];
+      final TodayView v = buildTodayView(
+        doses: doses,
+        medicines: meds,
+        now: DateTime(2026, 11, 23, 7, 30),
+      );
+
+      expect(v.slots[0].groups.length, 1);
+      final DoseGroupVm morningGroup = v.slots[0].groups.single;
+      expect(morningGroup.isMulti, isTrue);
+      expect(morningGroup.pendingDoses.length, 2);
+      expect(morningGroup.hasConflictingInstructions, isTrue);
+
+      expect(v.slots[2].groups.single.isMulti, isFalse);
+      expect(v.slots[2].groups.single.hasConflictingInstructions, isFalse);
+    });
+
+    test(
+      'sorts post-midnight Night doses after 23:59 using logical minutes',
+      () {
+        final List<Medicine> meds = <Medicine>[_med(id: 1), _med(id: 2)];
+        final List<DoseEvent> doses = <DoseEvent>[
+          _dose(id: 1, medicineId: 1, plannedAt: DateTime(2026, 11, 24, 0, 30)),
+          _dose(
+            id: 2,
+            medicineId: 2,
+            plannedAt: DateTime(2026, 11, 23, 23, 30),
+          ),
+        ];
+        final TodayView v = buildTodayView(
+          doses: doses,
+          medicines: meds,
+          now: DateTime(2026, 11, 23, 21, 0),
+        );
+
+        expect(v.slots[3].doses.map((DoseVm d) => d.id).toList(), <int>[2, 1]);
+      },
+    );
   });
 
   group('formatting', () {
-    test('formatClockTime', () {
-      expect(formatClockTime(DateTime(2026, 1, 1, 13, 30)), '1:30 PM');
-      expect(formatClockTime(DateTime(2026, 1, 1, 0, 5)), '12:05 AM');
-    });
     test('formatAmount half-steps', () {
       expect(formatAmount(0.5), '½');
       expect(formatAmount(1), '1');
@@ -157,7 +203,9 @@ void main() {
       expect(lateLabel(60), '1 h late');
       expect(lateLabel(85), '1 h 25 min late');
     });
-    test('partOfDayGreeting', () {
+    test('partOfDayGreeting respects dayStartMinutes', () {
+      expect(partOfDayGreeting(DateTime(2026, 1, 1, 2, 30)), 'Good evening');
+      expect(partOfDayGreeting(DateTime(2026, 1, 1, 4, 0)), 'Good morning');
       expect(partOfDayGreeting(DateTime(2026, 1, 1, 9)), 'Good morning');
       expect(partOfDayGreeting(DateTime(2026, 1, 1, 13)), 'Good afternoon');
       expect(partOfDayGreeting(DateTime(2026, 1, 1, 20)), 'Good evening');

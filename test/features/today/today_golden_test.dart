@@ -12,7 +12,13 @@ import 'package:medirem/features/today/presentation/today_screen.dart';
 final DateTime _now = DateTime(2026, 11, 23, 13, 30); // Monday afternoon
 DateTime _at(int h, int m) => DateTime(_now.year, _now.month, _now.day, h, m);
 
-Future<int> _med(AppDatabase db, String name, String color, String shape) {
+Future<int> _med(
+  AppDatabase db,
+  String name,
+  String color,
+  String shape, {
+  String instructions = '',
+}) {
   return db
       .into(db.medicines)
       .insert(
@@ -23,6 +29,7 @@ Future<int> _med(AppDatabase db, String name, String color, String shape) {
           genericName: name.toLowerCase(),
           colorHex: color,
           shape: shape,
+          instructions: Value<String>(instructions),
           stockCount: const Value<double>(30),
         ),
       );
@@ -190,6 +197,50 @@ void main() {
     await expectLater(
       find.byType(TodayScreen),
       matchesGoldenFile('goldens/today_simple_mode_light.png'),
+    );
+    await _dispose(tester);
+  });
+
+  testWidgets('Golden: Today grouped + compact tray (light)', (
+    WidgetTester tester,
+  ) async {
+    final int m1 = await _med(
+      db,
+      'Metformin',
+      '#EDE7D6',
+      'oval',
+      instructions: 'With food',
+    );
+    final int m2 = await _med(
+      db,
+      'Amlodipine',
+      '#4F7CAC',
+      'capsule',
+      instructions: 'Any time',
+    );
+    final int m3 = await _med(
+      db,
+      'Vitamin D3',
+      '#E8A33D',
+      'tablet',
+      instructions: 'With food',
+    );
+    final int m4 = await _med(
+      db,
+      'Levothyroxine',
+      '#D46A5E',
+      'tablet',
+      instructions: 'Empty stomach',
+    );
+    await _dose(db, m1, _at(13, 30));
+    await _dose(db, m2, _at(13, 30));
+    await _dose(db, m3, _at(13, 30));
+    await _dose(db, m4, _at(13, 30));
+
+    await _pumpGolden(tester, db: db, dark: false);
+    await expectLater(
+      find.byType(TodayScreen),
+      matchesGoldenFile('goldens/today_grouped_compact_light.png'),
     );
     await _dispose(tester);
   });
