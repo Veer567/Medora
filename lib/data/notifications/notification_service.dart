@@ -1,5 +1,9 @@
 import 'dart:ui' show DartPluginRegistrant;
 
+import 'package:drift/drift.dart';
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform;
+import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart'
     hide Person;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -7,23 +11,40 @@ import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:timezone/data/latest_all.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 
+import '../../core/formatting/time_formatter.dart';
 import '../database/app_database.dart';
 import '../repositories/dose_repository.dart';
 import '../repositories/medicine_repository.dart';
 import '../repositories/settings_repository.dart';
+import 'refill_alert_planner.dart';
 import 'reminder_planner.dart';
+import 'timezone_coordinator.dart';
 
 // ---------------------------------------------------------------------------
-// Constants shared by the foreground service and the background isolate.
-// Payloads are OPAQUE: they carry only the dose id (an integer). No medicine
-// name, strength, dose or person name is ever placed in a payload.
+// Constants shared by foreground and background isolates.
+// Payloads are strictly OPAQUE (`g:<personId>:<epochSec>` or
+// `r:<personId>:<YYYY-MM-DD>:<medIds>`): zero medicine/person names ever appear.
 // ---------------------------------------------------------------------------
 
 const String kActionTaken = 'dose_taken';
 const String kActionSnooze = 'dose_snooze';
 const String kActionSkip = 'dose_skip';
-const String kDarwinCategory = 'dose_reminder';
+const String kActionTakeAll = 'group_take_all';
+const String kActionSkipAll = 'group_skip_all';
+const String kActionRefillFind = 'refill_find';
+const String kActionRefillDone = 'refill_done';
+const String kActionRefillSee = 'refill_see';
+const String kActionRefillTomorrow = 'refill_tomorrow';
+
+const String kDarwinCategorySingle = 'dose_reminder';
+const String kDarwinCategoryGroup = 'dose_group_reminder';
+const String kDarwinCategoryRefillSingle = 'refill_single_reminder';
+const String kDarwinCategoryRefillGroup = 'refill_group_reminder';
+
 const String _kIconResource = 'ic_notification';
+const MethodChannel _kPlatformChannel = MethodChannel(
+  'com.vir.medirem/platform_info',
+);
 
 ReminderAction? reminderActionFromId(String? actionId) {
   switch (actionId) {
@@ -33,13 +54,75 @@ ReminderAction? reminderActionFromId(String? actionId) {
       return ReminderAction.snooze;
     case kActionSkip:
       return ReminderAction.skip;
+    case kActionTakeAll:
+      return ReminderAction.takeAll;
+    case kActionSkipAll:
+      return ReminderAction.skipAll;
+    case kActionRefillFind:
+      return ReminderAction.refillFind;
+    case kActionRefillDone:
+      return ReminderAction.refillDone;
+    case kActionRefillSee:
+      return ReminderAction.refillSee;
+    case kActionRefillTomorrow:
+      return ReminderAction.refillTomorrow;
     default:
       return null;
   }
 }
 
-/// Applies a reminder action to the database. Pure w.r.t. the UI and the
-/// plugin, so it is unit-tested with an in-memory [DoseRepository].
+/// Applies a single or grouped dose action to all currently pending doses in
+/// [group]. Pure w.r.t. UI and plugin calls.
+Future<void> applyGroupAction(
+  AppDatabase db,
+  DoseRepository doseRepo,
+  ParsedDoseGroupPayload group,
+  ReminderAction action,
+) async {
+  final List<DoseEvent> pendingForPerson =
+      await (db.select(db.doseEvents)..where(
+            ($DoseEventsTable t) =>
+                t.personId.equals(group.personId) & t.status.equals('pending'),
+          ))
+          .get();
+
+  final List<int> doseIds = pendingForPerson
+      .where(
+        (DoseEvent d) =>
+            d.plannedAt.millisecondsSinceEpoch ~/ 1000 ==
+            group.plannedEpochSeconds,
+      )
+      .map((DoseEvent d) => d.id)
+      .toList();
+
+  if (doseIds.isEmpty) {
+    return;
+  }
+
+  switch (action) {
+    case ReminderAction.taken:
+    case ReminderAction.takeAll:
+      await doseRepo.markManyTaken(doseIds);
+      break;
+    case ReminderAction.skip:
+    case ReminderAction.skipAll:
+      await doseRepo.markManySkipped(doseIds);
+      break;
+    case ReminderAction.snooze:
+      await doseRepo.snoozeManyDoses(
+        doseIds,
+        duration: ReminderConfig.snoozeDuration,
+      );
+      break;
+    case ReminderAction.refillFind:
+    case ReminderAction.refillDone:
+    case ReminderAction.refillSee:
+    case ReminderAction.refillTomorrow:
+      break;
+  }
+}
+
+/// Legacy single-dose helper retained for backward-compatible unit tests.
 Future<void> applyReminderAction(
   DoseRepository repo,
   int doseId,
@@ -47,52 +130,128 @@ Future<void> applyReminderAction(
 ) async {
   switch (action) {
     case ReminderAction.taken:
+    case ReminderAction.takeAll:
       await repo.markTaken(doseId);
       break;
     case ReminderAction.skip:
+    case ReminderAction.skipAll:
       await repo.markSkipped(doseId);
       break;
     case ReminderAction.snooze:
       await repo.snoozeDose(doseId);
       break;
+    case ReminderAction.refillFind:
+    case ReminderAction.refillDone:
+    case ReminderAction.refillSee:
+    case ReminderAction.refillTomorrow:
+      break;
   }
 }
 
+/// Moves the refill alert for all medicines in [refill] to tomorrow at
+/// `settings.refillAlertTime` (Spec 3.23).
+Future<void> applyRefillTomorrowAction(
+  AppDatabase db,
+  SettingsRepository settingsRepo,
+  ParsedRefillPayload refill, {
+  DateTime? now,
+}) async {
+  final UserSetting settings = await settingsRepo.getSettings();
+  final DateTime tomorrow = RefillAlertPlanner.tomorrowAlertInstant(
+    now ?? DateTime.now(),
+    settings.refillAlertTime,
+  );
+  await db.transaction(() async {
+    for (final int medId in refill.medicineIds) {
+      await (db.update(
+        db.medicines,
+      )..where(($MedicinesTable t) => t.id.equals(medId))).write(
+        MedicinesCompanion(refillSnoozedUntil: Value<DateTime?>(tomorrow)),
+      );
+    }
+  });
+}
+
 // ---------------------------------------------------------------------------
-// Timezone configuration (shared; safe to call repeatedly).
+// Timezone configuration & OS 24h detection.
 // ---------------------------------------------------------------------------
 
-bool _tzConfigured = false;
+bool _tzDbInitialized = false;
 
-Future<void> ensureTimezoneConfigured() async {
-  if (_tzConfigured) {
-    return;
+/// Refreshes the device's active timezone and sets `tz.local`. Always queries
+/// [FlutterTimezone] so runtime travel changes are detected accurately.
+Future<String> refreshDeviceTimezone() async {
+  if (!_tzDbInitialized) {
+    tz_data.initializeTimeZones();
+    _tzDbInitialized = true;
   }
-  tz_data.initializeTimeZones();
   try {
     final TimezoneInfo info = await FlutterTimezone.getLocalTimezone();
     tz.setLocalLocation(tz.getLocation(info.identifier));
+    return info.identifier;
   } catch (_) {
-    // Leave the default (UTC) if the device timezone cannot be resolved.
+    return tz.local.name;
   }
-  _tzConfigured = true;
+}
+
+/// Alias for existing callers.
+Future<void> ensureTimezoneConfigured() async {
+  await refreshDeviceTimezone();
+}
+
+Future<bool> querySystemUses24Hour() async {
+  if (defaultTargetPlatform != TargetPlatform.android) {
+    return false;
+  }
+  try {
+    final bool? result = await _kPlatformChannel.invokeMethod<bool>(
+      'is24HourFormat',
+    );
+    return result ?? false;
+  } catch (_) {
+    return false;
+  }
 }
 
 // ---------------------------------------------------------------------------
-// Content builders (shared). The full content is always built; lock-screen
-// redaction is handled by Android via NotificationVisibility.private, so no
-// sensitive string is placed in the payload.
+// Formatting & Notification Content Builders (Spec 3.16, 3.20, 3.22, 3.23, 3.24)
 // ---------------------------------------------------------------------------
 
-String formatTimeLabel(DateTime dt) {
-  final String period = dt.hour < 12 ? 'AM' : 'PM';
-  int hour = dt.hour % 12;
-  if (hour == 0) {
-    hour = 12;
-  }
-  final String minute = dt.minute.toString().padLeft(2, '0');
-  return '$hour:$minute $period';
+String formatTimeLabel(
+  DateTime dt, {
+  TimeFormatPreference preference = TimeFormatPreference.system,
+  bool systemUses24Hour = false,
+}) {
+  return TimeFormatter.formatTime(
+    dt,
+    preference: preference,
+    systemUses24Hour: systemUses24Hour,
+  );
 }
+
+String soundResourceName(String reminderSound) {
+  switch (reminderSound) {
+    case 'bell':
+      return 'medirem_bell';
+    case 'soft':
+      return 'medirem_soft';
+    case 'chime':
+    default:
+      return 'medirem_chime';
+  }
+}
+
+String doseChannelId({
+  required int personId,
+  required String sound,
+  required bool vibrate,
+}) => 'doses_p${personId}_${sound}_v${vibrate ? 1 : 0}';
+
+String refillChannelId({
+  required int personId,
+  required String sound,
+  required bool vibrate,
+}) => 'refills_p${personId}_${sound}_v${vibrate ? 1 : 0}';
 
 String buildReminderTitle(Medicine med) {
   final String strength = med.strength.trim();
@@ -104,43 +263,237 @@ String buildReminderBody({
   required DateTime plannedAt,
   required String instructions,
   required bool multiPerson,
+  TimeFormatPreference timePreference = TimeFormatPreference.system,
+  bool systemUses24Hour = false,
 }) {
   final String owner = multiPerson ? "${person.name}'s" : 'Your';
-  final String base = '$owner ${formatTimeLabel(plannedAt)} pill';
+  final String time = formatTimeLabel(
+    plannedAt,
+    preference: timePreference,
+    systemUses24Hour: systemUses24Hour,
+  );
+  final String base = '$owner $time pill';
   final String note = instructions.trim();
   return note.isEmpty ? base : '$base · $note';
 }
 
-List<AndroidNotificationAction> _androidActions() =>
-    <AndroidNotificationAction>[
-      const AndroidNotificationAction(
-        kActionTaken,
-        'Taken',
+class BuiltNotificationContent {
+  const BuiltNotificationContent({required this.title, required this.body});
+
+  final String title;
+  final String body;
+}
+
+/// Builds notification title and body for a single- or multi-medicine group.
+///
+/// On iOS when [lockScreenPrivacy] is true, medicine and person names are
+/// omitted directly so iOS lock-screen preview settings can never leak them.
+/// On Android, [NotificationVisibility.private] conceals sensitive content on
+/// secure lock screens while showing full details once unlocked.
+BuiltNotificationContent buildGroupNotificationContent({
+  required DoseGroupTarget target,
+  required Person person,
+  required List<Medicine> medicines,
+  required bool multiPerson,
+  required bool lockScreenPrivacy,
+  required bool hideNamesInText,
+  TimeFormatPreference timePreference = TimeFormatPreference.system,
+  bool systemUses24Hour = false,
+}) {
+  if (lockScreenPrivacy && hideNamesInText) {
+    return const BuiltNotificationContent(
+      title: 'MediRem',
+      body: 'MediRem: time for a dose',
+    );
+  }
+
+  final String timeLabel = formatTimeLabel(
+    target.plannedAt,
+    preference: timePreference,
+    systemUses24Hour: systemUses24Hour,
+  );
+
+  String repeatSuffix = '';
+  if (!target.isRepeat && target.repeatTotal > 0) {
+    final String timesWord = target.repeatTotal == 1 ? 'time' : 'times';
+    repeatSuffix =
+        " · I'll remind you again in ${target.repeatIntervalMinutes} min, "
+        'up to ${target.repeatTotal} $timesWord, unless you answer.';
+  } else if (target.isRepeat) {
+    repeatSuffix = ' · Reminder ${target.repeatIndex} of ${target.repeatTotal}';
+  }
+
+  if (medicines.length <= 1 && medicines.isNotEmpty) {
+    final Medicine med = medicines.first;
+    final String title = buildReminderTitle(med);
+    final String body =
+        buildReminderBody(
+          person: person,
+          plannedAt: target.plannedAt,
+          instructions: med.instructions,
+          multiPerson: multiPerson,
+          timePreference: timePreference,
+          systemUses24Hour: systemUses24Hour,
+        ) +
+        repeatSuffix;
+    return BuiltNotificationContent(title: title, body: body);
+  }
+
+  final String prefix = multiPerson ? '${person.name}: ' : '';
+  final String title = '$prefix${medicines.length} medicines at $timeLabel';
+  final String names = medicines.map((Medicine m) => m.name).join(', ');
+  return BuiltNotificationContent(title: title, body: '$names$repeatSuffix');
+}
+
+BuiltNotificationContent buildRefillNotificationContent({
+  required RefillNotificationGroup group,
+  required Person person,
+  required bool multiPerson,
+  required bool lockScreenPrivacy,
+  required bool hideNamesInText,
+  TimeFormatPreference timePreference = TimeFormatPreference.system,
+  bool systemUses24Hour = false,
+}) {
+  if (lockScreenPrivacy && hideNamesInText) {
+    return const BuiltNotificationContent(
+      title: 'MediRem',
+      body: 'MediRem: a medicine is running low',
+    );
+  }
+
+  final String who = multiPerson ? '${person.name}: ' : '';
+  final String timeLabel = formatTimeLabel(
+    group.fireAt,
+    preference: timePreference,
+    systemUses24Hour: systemUses24Hour,
+  );
+
+  if (group.items.length == 1) {
+    final RefillAlertItem item = group.items.first;
+    final String status = item.isZeroStock
+        ? 'has run out'
+        : item.daysLeft == null
+        ? '${item.medicine.stockCount.toInt()} left'
+        : 'about ${item.daysLeft} days left';
+    return BuiltNotificationContent(
+      title: '$who${item.medicine.name}: $status',
+      body: 'MediRem · $timeLabel · Refill',
+    );
+  }
+
+  final String list = group.items
+      .map(
+        (RefillAlertItem i) => i.isZeroStock
+            ? '${i.medicine.name} (ran out)'
+            : i.daysLeft == null
+            ? '${i.medicine.name} (${i.medicine.stockCount.toInt()} left)'
+            : '${i.medicine.name} (${i.daysLeft}d)',
+      )
+      .join(' · ');
+  return BuiltNotificationContent(
+    title: '$who${group.items.length} medicines running low',
+    body: list,
+  );
+}
+
+List<AndroidNotificationAction> _androidDoseActions({
+  required bool isMultiMedicine,
+}) {
+  if (isMultiMedicine) {
+    return const <AndroidNotificationAction>[
+      AndroidNotificationAction(
+        kActionTakeAll,
+        'Take all',
         showsUserInterface: false,
         cancelNotification: true,
       ),
-      const AndroidNotificationAction(
+      AndroidNotificationAction(
         kActionSnooze,
         'Snooze',
         showsUserInterface: false,
         cancelNotification: true,
       ),
-      const AndroidNotificationAction(
-        kActionSkip,
-        'Skip',
+      AndroidNotificationAction(
+        kActionSkipAll,
+        'Skip all',
         showsUserInterface: false,
         cancelNotification: true,
       ),
     ];
+  }
+  return const <AndroidNotificationAction>[
+    AndroidNotificationAction(
+      kActionTaken,
+      'Taken',
+      showsUserInterface: false,
+      cancelNotification: true,
+    ),
+    AndroidNotificationAction(
+      kActionSnooze,
+      'Snooze',
+      showsUserInterface: false,
+      cancelNotification: true,
+    ),
+    AndroidNotificationAction(
+      kActionSkip,
+      'Skip',
+      showsUserInterface: false,
+      cancelNotification: true,
+    ),
+  ];
+}
+
+List<AndroidNotificationAction> _androidRefillActions({required bool isMulti}) {
+  if (isMulti) {
+    return const <AndroidNotificationAction>[
+      AndroidNotificationAction(
+        kActionRefillSee,
+        'See them',
+        showsUserInterface: true,
+        cancelNotification: true,
+      ),
+      AndroidNotificationAction(
+        kActionRefillTomorrow,
+        'Tomorrow',
+        showsUserInterface: false,
+        cancelNotification: true,
+      ),
+    ];
+  }
+  return const <AndroidNotificationAction>[
+    AndroidNotificationAction(
+      kActionRefillFind,
+      'Find a pharmacy',
+      showsUserInterface: true,
+      cancelNotification: true,
+    ),
+    AndroidNotificationAction(
+      kActionRefillDone,
+      'I refilled',
+      showsUserInterface: true,
+      cancelNotification: true,
+    ),
+    AndroidNotificationAction(
+      kActionRefillTomorrow,
+      'Tomorrow',
+      showsUserInterface: false,
+      cancelNotification: true,
+    ),
+  ];
+}
 
 NotificationDetails buildReminderDetails({
   required int personId,
   required String personName,
   required bool lockScreenPrivacy,
   required bool soundEnabled,
+  String sound = 'chime',
+  bool vibrateEnabled = true,
+  bool isMultiMedicine = false,
 }) {
+  final String res = soundResourceName(sound);
   final AndroidNotificationDetails android = AndroidNotificationDetails(
-    'doses_person_$personId',
+    doseChannelId(personId: personId, sound: sound, vibrate: vibrateEnabled),
     'Reminders — $personName',
     channelDescription: 'Medication reminders',
     importance: Importance.max,
@@ -150,20 +503,57 @@ NotificationDetails buildReminderDetails({
         ? NotificationVisibility.private
         : NotificationVisibility.public,
     playSound: soundEnabled,
-    actions: _androidActions(),
+    sound: soundEnabled ? RawResourceAndroidNotificationSound(res) : null,
+    enableVibration: vibrateEnabled,
+    actions: _androidDoseActions(isMultiMedicine: isMultiMedicine),
   );
   final DarwinNotificationDetails ios = DarwinNotificationDetails(
-    categoryIdentifier: kDarwinCategory,
+    categoryIdentifier: isMultiMedicine
+        ? kDarwinCategoryGroup
+        : kDarwinCategorySingle,
     presentSound: soundEnabled,
+    sound: soundEnabled ? '$res.wav' : null,
+  );
+  return NotificationDetails(android: android, iOS: ios);
+}
+
+NotificationDetails buildRefillDetails({
+  required int personId,
+  required String personName,
+  required bool lockScreenPrivacy,
+  required bool soundEnabled,
+  String sound = 'chime',
+  bool vibrateEnabled = true,
+  bool isMulti = false,
+}) {
+  final String res = soundResourceName(sound);
+  final AndroidNotificationDetails android = AndroidNotificationDetails(
+    refillChannelId(personId: personId, sound: sound, vibrate: vibrateEnabled),
+    'Refill alerts — $personName',
+    channelDescription: 'Low-stock refill reminders',
+    importance: Importance.defaultImportance,
+    priority: Priority.defaultPriority,
+    category: AndroidNotificationCategory.reminder,
+    visibility: lockScreenPrivacy
+        ? NotificationVisibility.private
+        : NotificationVisibility.public,
+    playSound: soundEnabled,
+    sound: soundEnabled ? RawResourceAndroidNotificationSound(res) : null,
+    enableVibration: vibrateEnabled,
+    actions: _androidRefillActions(isMulti: isMulti),
+  );
+  final DarwinNotificationDetails ios = DarwinNotificationDetails(
+    categoryIdentifier: isMulti
+        ? kDarwinCategoryRefillGroup
+        : kDarwinCategoryRefillSingle,
+    presentSound: soundEnabled,
+    sound: soundEnabled ? '$res.wav' : null,
   );
   return NotificationDetails(android: android, iOS: ios);
 }
 
 // ---------------------------------------------------------------------------
-// Background isolate handler. Runs with the app fully closed. Opens its own
-// encrypted database connection (key read from the secure store inside
-// AppDatabase; never logged or exposed), updates the dose and, for snooze,
-// schedules a fresh reminder.
+// Background isolate handlers (app fully terminated).
 // ---------------------------------------------------------------------------
 
 @pragma('vm:entry-point')
@@ -172,83 +562,77 @@ Future<void> notificationTapBackground(NotificationResponse response) async {
   if (action == null) {
     return;
   }
-  final int? doseId = int.tryParse(response.payload ?? '');
-  if (doseId == null) {
-    return;
-  }
   try {
     DartPluginRegistrant.ensureInitialized();
     final AppDatabase db = AppDatabase();
     try {
-      await applyReminderAction(DoseRepository(db), doseId, action);
-      if (action == ReminderAction.snooze) {
-        await _rescheduleSnoozeInBackground(db, doseId);
+      final DoseRepository doseRepo = DoseRepository(db);
+      final SettingsRepository settingsRepo = SettingsRepository(db);
+
+      final ParsedDoseGroupPayload? group =
+          ReminderPlanner.parseDoseGroupPayload(response.payload);
+      if (group != null) {
+        await applyGroupAction(db, doseRepo, group, action);
+      } else {
+        final ParsedRefillPayload? refill = ReminderPlanner.parseRefillPayload(
+          response.payload,
+        );
+        if (refill != null && action == ReminderAction.refillTomorrow) {
+          await applyRefillTomorrowAction(db, settingsRepo, refill);
+        } else {
+          final int? legacyDoseId = int.tryParse(response.payload ?? '');
+          if (legacyDoseId != null) {
+            await applyReminderAction(doseRepo, legacyDoseId, action);
+          }
+        }
       }
+
+      // Reconcile immediately cancels repeats for resolved groups and tops up
+      // the 60-notification budget.
+      final NotificationService service = NotificationService(
+        db: db,
+        doseRepo: doseRepo,
+        medRepo: MedicineRepository(db),
+        settingsRepo: settingsRepo,
+      );
+      await service.init(backgroundMode: true);
+      await service.reconcileAll();
     } finally {
       await db.close();
     }
   } catch (_) {
-    // Never log PII or the key. The next app-open reconcile repairs state.
+    // Never log PII or key material. Next app open reconciles.
   }
 }
 
-Future<void> _rescheduleSnoozeInBackground(AppDatabase db, int doseId) async {
-  final DoseEvent? dose = await (db.select(
-    db.doseEvents,
-  )..where(($DoseEventsTable t) => t.id.equals(doseId))).getSingleOrNull();
-  if (dose == null || dose.status != 'pending') {
-    return;
+/// Invoked from Android [TimezoneChangedReceiver] when TIMEZONE_CHANGED /
+/// TIME_SET fires while the app is closed (Spec 3.25).
+@pragma('vm:entry-point')
+Future<void> onSystemTimezoneChanged() async {
+  try {
+    DartPluginRegistrant.ensureInitialized();
+    final AppDatabase db = AppDatabase();
+    try {
+      final DoseRepository doseRepo = DoseRepository(db);
+      final SettingsRepository settingsRepo = SettingsRepository(db);
+      final NotificationService service = NotificationService(
+        db: db,
+        doseRepo: doseRepo,
+        medRepo: MedicineRepository(db),
+        settingsRepo: settingsRepo,
+      );
+      await service.init(backgroundMode: true);
+      await service.syncTimezoneAndReconcile();
+    } finally {
+      await db.close();
+    }
+  } catch (_) {
+    // Best-effort; next app launch also checks timezone.
+  } finally {
+    try {
+      await _kPlatformChannel.invokeMethod<void>('timezoneSyncDone');
+    } catch (_) {}
   }
-  final Medicine? med =
-      await (db.select(db.medicines)
-            ..where(($MedicinesTable t) => t.id.equals(dose.medicineId)))
-          .getSingleOrNull();
-  final Person? person = await (db.select(
-    db.persons,
-  )..where(($PersonsTable t) => t.id.equals(dose.personId))).getSingleOrNull();
-  if (med == null || person == null) {
-    return;
-  }
-  final UserSetting? settings = await (db.select(
-    db.userSettings,
-  )..limit(1)).getSingleOrNull();
-  final bool multi = (await db.select(db.persons).get()).length > 1;
-
-  await ensureTimezoneConfigured();
-  final FlutterLocalNotificationsPlugin plugin =
-      FlutterLocalNotificationsPlugin();
-  await plugin.initialize(
-    settings: const InitializationSettings(
-      android: AndroidInitializationSettings(_kIconResource),
-      iOS: DarwinInitializationSettings(
-        requestAlertPermission: false,
-        requestBadgePermission: false,
-        requestSoundPermission: false,
-      ),
-    ),
-  );
-
-  final DateTime fireAt = DateTime.now().add(ReminderConfig.snoozeDuration);
-  await plugin.zonedSchedule(
-    id: doseId,
-    title: buildReminderTitle(med),
-    body: buildReminderBody(
-      person: person,
-      plannedAt: dose.plannedAt,
-      instructions: med.instructions,
-      multiPerson: multi,
-    ),
-    scheduledDate: tz.TZDateTime.from(fireAt, tz.local),
-    notificationDetails: buildReminderDetails(
-      personId: person.id,
-      personName: person.name,
-      lockScreenPrivacy: settings?.lockScreenPrivacy ?? true,
-      soundEnabled: settings?.soundEnabled ?? true,
-    ),
-    // Snooze uses inexact scheduling so it never needs exact-alarm permission.
-    androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-    payload: '$doseId',
-  );
 }
 
 @pragma('vm:entry-point')
@@ -257,7 +641,7 @@ void onForegroundNotificationResponse(NotificationResponse response) {
 }
 
 // ---------------------------------------------------------------------------
-// The result of a reconcile pass, surfaced to the UI.
+// Foreground & Reconcile Service
 // ---------------------------------------------------------------------------
 
 class ReminderReconcileResult {
@@ -265,16 +649,14 @@ class ReminderReconcileResult {
     required this.scheduledCount,
     required this.horizonEnd,
     required this.runsOutSoon,
+    this.pendingTimeZoneChange,
   });
 
   final int scheduledCount;
   final DateTime? horizonEnd;
   final bool runsOutSoon;
+  final TimeZoneChangeInfo? pendingTimeZoneChange;
 }
-
-// ---------------------------------------------------------------------------
-// Foreground notification service.
-// ---------------------------------------------------------------------------
 
 final notificationServiceProvider = Provider<NotificationService>((Ref ref) {
   return NotificationService(
@@ -293,56 +675,104 @@ class NotificationService {
     required SettingsRepository settingsRepo,
     FlutterLocalNotificationsPlugin? plugin,
     ReminderPlanner planner = const ReminderPlanner(),
+    RefillAlertPlanner refillPlanner = const RefillAlertPlanner(),
+    TimezoneCoordinator timezoneCoordinator = const TimezoneCoordinator(),
   }) : _db = db,
        _doseRepo = doseRepo,
-       _medRepo = medRepo,
        _settingsRepo = settingsRepo,
        _plugin = plugin ?? FlutterLocalNotificationsPlugin(),
-       _planner = planner;
+       _planner = planner,
+       _refillPlanner = refillPlanner,
+       _tzCoordinator = timezoneCoordinator;
 
   final AppDatabase _db;
   final DoseRepository _doseRepo;
-  // ignore: unused_field
-  final MedicineRepository _medRepo;
   final SettingsRepository _settingsRepo;
   final FlutterLocalNotificationsPlugin _plugin;
   final ReminderPlanner _planner;
+  final RefillAlertPlanner _refillPlanner;
+  final TimezoneCoordinator _tzCoordinator;
 
-  /// Set during [init] so the top-level foreground callback can route to the
-  /// live instance (which uses the app's existing database connection).
   static NotificationService? instance;
-
   bool _initialized = false;
 
-  Future<void> init() async {
+  Future<void> init({bool backgroundMode = false}) async {
     if (_initialized) {
       return;
     }
-    await ensureTimezoneConfigured();
-    final DarwinNotificationCategory darwinCategory =
-        DarwinNotificationCategory(
-          kDarwinCategory,
-          actions: <DarwinNotificationAction>[
-            DarwinNotificationAction.plain(kActionTaken, 'Taken'),
-            DarwinNotificationAction.plain(kActionSnooze, 'Snooze'),
-            DarwinNotificationAction.plain(kActionSkip, 'Skip'),
-          ],
-        );
+    await refreshDeviceTimezone();
+
     final InitializationSettings initSettings = InitializationSettings(
       android: const AndroidInitializationSettings(_kIconResource),
       iOS: DarwinInitializationSettings(
         requestAlertPermission: false,
         requestBadgePermission: false,
         requestSoundPermission: false,
-        notificationCategories: <DarwinNotificationCategory>[darwinCategory],
+        notificationCategories: <DarwinNotificationCategory>[
+          DarwinNotificationCategory(
+            kDarwinCategorySingle,
+            actions: <DarwinNotificationAction>[
+              DarwinNotificationAction.plain(kActionTaken, 'Taken'),
+              DarwinNotificationAction.plain(kActionSnooze, 'Snooze'),
+              DarwinNotificationAction.plain(kActionSkip, 'Skip'),
+            ],
+          ),
+          DarwinNotificationCategory(
+            kDarwinCategoryGroup,
+            actions: <DarwinNotificationAction>[
+              DarwinNotificationAction.plain(kActionTakeAll, 'Take all'),
+              DarwinNotificationAction.plain(kActionSnooze, 'Snooze'),
+              DarwinNotificationAction.plain(kActionSkipAll, 'Skip all'),
+            ],
+          ),
+          DarwinNotificationCategory(
+            kDarwinCategoryRefillSingle,
+            actions: <DarwinNotificationAction>[
+              DarwinNotificationAction.plain(
+                kActionRefillFind,
+                'Find a pharmacy',
+                options: <DarwinNotificationActionOption>{
+                  DarwinNotificationActionOption.foreground,
+                },
+              ),
+              DarwinNotificationAction.plain(
+                kActionRefillDone,
+                'I refilled',
+                options: <DarwinNotificationActionOption>{
+                  DarwinNotificationActionOption.foreground,
+                },
+              ),
+              DarwinNotificationAction.plain(kActionRefillTomorrow, 'Tomorrow'),
+            ],
+          ),
+          DarwinNotificationCategory(
+            kDarwinCategoryRefillGroup,
+            actions: <DarwinNotificationAction>[
+              DarwinNotificationAction.plain(
+                kActionRefillSee,
+                'See them',
+                options: <DarwinNotificationActionOption>{
+                  DarwinNotificationActionOption.foreground,
+                },
+              ),
+              DarwinNotificationAction.plain(kActionRefillTomorrow, 'Tomorrow'),
+            ],
+          ),
+        ],
       ),
     );
     await _plugin.initialize(
       settings: initSettings,
-      onDidReceiveNotificationResponse: onForegroundNotificationResponse,
-      onDidReceiveBackgroundNotificationResponse: notificationTapBackground,
+      onDidReceiveNotificationResponse: backgroundMode
+          ? null
+          : onForegroundNotificationResponse,
+      onDidReceiveBackgroundNotificationResponse: backgroundMode
+          ? null
+          : notificationTapBackground,
     );
-    instance = this;
+    if (!backgroundMode) {
+      instance = this;
+    }
     _initialized = true;
   }
 
@@ -351,7 +781,6 @@ class NotificationService {
         AndroidFlutterLocalNotificationsPlugin
       >();
 
-  /// Requests POST_NOTIFICATIONS (Android 13+) / iOS alert permission.
   Future<bool> requestPermissions() async {
     final bool? android = await _android?.requestNotificationsPermission();
     final IOSFlutterLocalNotificationsPlugin? ios = _plugin
@@ -362,7 +791,6 @@ class NotificationService {
     return android ?? true;
   }
 
-  /// Whether exact alarms may currently be scheduled. Non-Android returns true.
   Future<bool> canScheduleExact() async {
     final AndroidFlutterLocalNotificationsPlugin? android = _android;
     if (android == null) {
@@ -371,38 +799,98 @@ class NotificationService {
     return await android.canScheduleExactNotifications() ?? false;
   }
 
-  /// Opens the system "Alarms & reminders" settings page.
   Future<void> requestExactAlarmsPermission() async {
     await _android?.requestExactAlarmsPermission();
   }
 
   Future<void> handleForegroundResponse(NotificationResponse response) async {
     final ReminderAction? action = reminderActionFromId(response.actionId);
-    final int? doseId = int.tryParse(response.payload ?? '');
-    if (action == null || doseId == null) {
+    if (action == null) {
       return;
     }
-    await applyReminderAction(_doseRepo, doseId, action);
+    final ParsedDoseGroupPayload? group = ReminderPlanner.parseDoseGroupPayload(
+      response.payload,
+    );
+    if (group != null) {
+      await applyGroupAction(_db, _doseRepo, group, action);
+    } else {
+      final ParsedRefillPayload? refill = ReminderPlanner.parseRefillPayload(
+        response.payload,
+      );
+      if (refill != null && action == ReminderAction.refillTomorrow) {
+        await applyRefillTomorrowAction(_db, _settingsRepo, refill);
+      } else {
+        final int? doseId = int.tryParse(response.payload ?? '');
+        if (doseId != null) {
+          await applyReminderAction(_doseRepo, doseId, action);
+        }
+      }
+    }
+    await reconcileAll();
+  }
+
+  /// Checks whether the device timezone changed, applies automatic travel
+  /// policy if configured, and reconciles all scheduled notifications.
+  Future<ReminderReconcileResult> syncTimezoneAndReconcile({
+    DateTime? now,
+  }) async {
+    final String zoneId = await refreshDeviceTimezone();
+    final TimeZoneChangeInfo? pendingTz = await _tzCoordinator
+        .checkAndHandleChange(
+          db: _db,
+          settingsRepo: _settingsRepo,
+          doseRepo: _doseRepo,
+          currentZoneId: zoneId,
+          now: now,
+        );
+    final ReminderReconcileResult result = await reconcileAll(now: now);
+    return ReminderReconcileResult(
+      scheduledCount: result.scheduledCount,
+      horizonEnd: result.horizonEnd,
+      runsOutSoon: result.runsOutSoon,
+      pendingTimeZoneChange: pendingTz,
+    );
+  }
+
+  Future<void> applyTimeZoneChoice({
+    required String newZoneId,
+    required bool followPhoneClock,
+  }) async {
+    if (followPhoneClock) {
+      await _tzCoordinator.applyFollowPhone(
+        db: _db,
+        settingsRepo: _settingsRepo,
+        doseRepo: _doseRepo,
+        newZoneId: newZoneId,
+      );
+    } else {
+      await _tzCoordinator.applyKeepHome(
+        settingsRepo: _settingsRepo,
+        newZoneId: newZoneId,
+      );
+    }
     await reconcileAll();
   }
 
   /// Brings the scheduled notification set into exact agreement with the
-  /// database for every person. Returns the scheduled count, horizon and a
-  /// "runs out soon" flag.
-  Future<ReminderReconcileResult> reconcileAll() async {
-    final DateTime now = DateTime.now();
+  /// database for every person (grouped doses, repeats, and refill alerts),
+  /// respecting the 60-notification iOS pending budget.
+  Future<ReminderReconcileResult> reconcileAll({DateTime? now}) async {
+    final DateTime current = now ?? DateTime.now();
     final List<Person> persons = await _db.select(_db.persons).get();
     final bool multi = persons.length > 1;
     final Map<int, Person> personsById = <int, Person>{
       for (final Person p in persons) p.id: p,
     };
+    final List<Medicine> medicines = await _db.select(_db.medicines).get();
     final Map<int, Medicine> medsById = <int, Medicine>{
-      for (final Medicine m in await _db.select(_db.medicines).get()) m.id: m,
+      for (final Medicine m in medicines) m.id: m,
     };
+    final List<Schedule> schedules = await _db.select(_db.schedules).get();
     final UserSetting settings = await _settingsRepo.getSettings();
 
-    final DateTime from = now.subtract(const Duration(days: 1));
-    final DateTime to = now.add(
+    final DateTime from = current.subtract(const Duration(days: 1));
+    final DateTime to = current.add(
       const Duration(days: ReminderConfig.horizonDays),
     );
     final List<DoseEvent> allDoses = <DoseEvent>[];
@@ -411,14 +899,39 @@ class NotificationService {
         await _doseRepo.getDosesForRange(personId: p.id, from: from, to: to),
       );
     }
-    final Map<int, DoseEvent> doseById = <int, DoseEvent>{
-      for (final DoseEvent d in allDoses) d.id: d,
-    };
 
-    final List<ReminderTarget> targets = _planner.selectTargets(
-      allDoses,
-      now: now,
+    // Evaluate refill state machine and persist threshold crossings.
+    final RefillEvaluationResult refillEval = _refillPlanner.evaluate(
+      medicines: medicines,
+      schedules: schedules,
+      settings: settings,
+      now: current,
     );
+    if (refillEval.stateUpdates.isNotEmpty) {
+      await _db.transaction(() async {
+        for (final RefillMedicineStateUpdate u in refillEval.stateUpdates) {
+          await (_db.update(
+            _db.medicines,
+          )..where(($MedicinesTable t) => t.id.equals(u.medicineId))).write(
+            MedicinesCompanion(
+              lastRefillAlertThreshold: Value<int?>(u.lastRefillAlertThreshold),
+              zeroStockAlertSent: Value<bool>(u.zeroStockAlertSent),
+              refillSnoozedUntil: Value<DateTime?>(u.refillSnoozedUntil),
+            ),
+          );
+        }
+      });
+    }
+
+    final List<ScheduledNotificationTarget> targets = _planner
+        .selectUnifiedTargets(
+          doses: allDoses,
+          now: current,
+          repeatCount: settings.repeatCount,
+          repeatIntervalMinutes: settings.repeatIntervalMinutes,
+          refillGroups: refillEval.groups,
+        );
+
     final List<PendingNotificationRequest> pending = await _plugin
         .pendingNotificationRequests();
     final Set<int> scheduledIds = pending
@@ -435,71 +948,105 @@ class NotificationService {
     }
 
     final bool exactAllowed = await canScheduleExact();
-    for (final ReminderTarget t in plan.toSchedule) {
-      final Medicine? med = medsById[t.medicineId];
+    final bool systemUses24 = await querySystemUses24Hour();
+    final TimeFormatPreference timePref = TimeFormatPreference.fromStorage(
+      settings.timeFormat,
+    );
+    final bool hideNamesInText = defaultTargetPlatform == TargetPlatform.iOS;
+
+    for (final ScheduledNotificationTarget t in plan.toSchedule) {
       final Person? person = personsById[t.personId];
-      final DoseEvent? dose = doseById[t.doseId];
-      if (med == null || person == null || dose == null) {
+      if (person == null) {
         continue;
       }
-      await _schedule(
-        target: t,
-        med: med,
-        person: person,
-        plannedAt: dose.plannedAt,
-        multiPerson: multi,
-        settings: settings,
-        exactAllowed: exactAllowed,
-      );
+      if (t.kind == NotificationTargetKind.refill && t.refillGroup != null) {
+        final RefillNotificationGroup refill = t.refillGroup!;
+        final BuiltNotificationContent content = buildRefillNotificationContent(
+          group: refill,
+          person: person,
+          multiPerson: multi,
+          lockScreenPrivacy: settings.lockScreenPrivacy,
+          hideNamesInText: hideNamesInText,
+          timePreference: timePref,
+          systemUses24Hour: systemUses24,
+        );
+        await _plugin.zonedSchedule(
+          id: refill.notificationId,
+          title: content.title,
+          body: content.body,
+          scheduledDate: tz.TZDateTime.from(refill.fireAt, tz.local),
+          notificationDetails: buildRefillDetails(
+            personId: person.id,
+            personName: person.name,
+            lockScreenPrivacy: settings.lockScreenPrivacy,
+            soundEnabled: settings.soundEnabled,
+            sound: settings.reminderSound,
+            vibrateEnabled: settings.vibrateEnabled,
+            isMulti: refill.items.length > 1,
+          ),
+          androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+          payload: refill.payload,
+        );
+      } else if (t.doseGroup != null) {
+        final DoseGroupTarget group = t.doseGroup!;
+        final List<Medicine> groupMeds = group.medicineIds
+            .map((int id) => medsById[id])
+            .whereType<Medicine>()
+            .toList();
+        if (groupMeds.isEmpty) {
+          continue;
+        }
+        final BuiltNotificationContent content = buildGroupNotificationContent(
+          target: group,
+          person: person,
+          medicines: groupMeds,
+          multiPerson: multi,
+          lockScreenPrivacy: settings.lockScreenPrivacy,
+          hideNamesInText: hideNamesInText,
+          timePreference: timePref,
+          systemUses24Hour: systemUses24,
+        );
+        await _plugin.zonedSchedule(
+          id: group.notificationId,
+          title: content.title,
+          body: content.body,
+          scheduledDate: tz.TZDateTime.from(group.fireAt, tz.local),
+          notificationDetails: buildReminderDetails(
+            personId: person.id,
+            personName: person.name,
+            lockScreenPrivacy: settings.lockScreenPrivacy,
+            soundEnabled: settings.soundEnabled,
+            sound: settings.reminderSound,
+            vibrateEnabled: settings.vibrateEnabled,
+            isMultiMedicine: groupMeds.length > 1,
+          ),
+          androidScheduleMode: exactAllowed
+              ? AndroidScheduleMode.exactAllowWhileIdle
+              : AndroidScheduleMode.inexactAllowWhileIdle,
+          payload: group.payload,
+        );
+      }
     }
 
     return ReminderReconcileResult(
       scheduledCount: plan.toSchedule.length,
       horizonEnd: _planner.horizonEnd(targets),
-      runsOutSoon: _planner.runsOutSoon(targets, now: now),
-    );
-  }
-
-  Future<void> _schedule({
-    required ReminderTarget target,
-    required Medicine med,
-    required Person person,
-    required DateTime plannedAt,
-    required bool multiPerson,
-    required UserSetting settings,
-    required bool exactAllowed,
-  }) async {
-    await _plugin.zonedSchedule(
-      id: target.doseId,
-      title: buildReminderTitle(med),
-      body: buildReminderBody(
-        person: person,
-        plannedAt: plannedAt,
-        instructions: med.instructions,
-        multiPerson: multiPerson,
-      ),
-      scheduledDate: tz.TZDateTime.from(target.fireAt, tz.local),
-      notificationDetails: buildReminderDetails(
-        personId: person.id,
-        personName: person.name,
-        lockScreenPrivacy: settings.lockScreenPrivacy,
-        soundEnabled: settings.soundEnabled,
-      ),
-      androidScheduleMode: exactAllowed
-          ? AndroidScheduleMode.exactAllowWhileIdle
-          : AndroidScheduleMode.inexactAllowWhileIdle,
-      payload: '${target.doseId}',
+      runsOutSoon: _planner.runsOutSoon(targets, now: current),
     );
   }
 
   Future<void> cancelDose(int doseId) => _plugin.cancel(id: doseId);
 
+  Future<void> cancelAll() => _plugin.cancelAll();
+
   // ---- Dev-only tools (guarded by kDebugMode at the call sites) ----
 
   Future<void> showTestReminderIn10s() async {
-    await ensureTimezoneConfigured();
+    await refreshDeviceTimezone();
+    final UserSetting settings = await _settingsRepo.getSettings();
     final bool exactAllowed = await canScheduleExact();
     final DateTime fireAt = DateTime.now().add(const Duration(seconds: 10));
+    final String res = soundResourceName(settings.reminderSound);
     await _plugin.zonedSchedule(
       id: ReminderConfig.devTestNotificationId,
       title: 'Test reminder',
@@ -508,16 +1055,23 @@ class NotificationService {
       scheduledDate: tz.TZDateTime.from(fireAt, tz.local),
       notificationDetails: NotificationDetails(
         android: AndroidNotificationDetails(
-          'doses_dev',
+          'doses_dev_${settings.reminderSound}',
           'Reminders — Test',
           channelDescription: 'Developer test reminders',
           importance: Importance.max,
           priority: Priority.high,
           category: AndroidNotificationCategory.reminder,
-          actions: _androidActions(),
+          playSound: settings.soundEnabled,
+          sound: settings.soundEnabled
+              ? RawResourceAndroidNotificationSound(res)
+              : null,
+          enableVibration: settings.vibrateEnabled,
+          actions: _androidDoseActions(isMultiMedicine: false),
         ),
-        iOS: const DarwinNotificationDetails(
-          categoryIdentifier: kDarwinCategory,
+        iOS: DarwinNotificationDetails(
+          categoryIdentifier: kDarwinCategorySingle,
+          presentSound: settings.soundEnabled,
+          sound: settings.soundEnabled ? '$res.wav' : null,
         ),
       ),
       androidScheduleMode: exactAllowed

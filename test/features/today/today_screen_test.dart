@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:medirem/core/theme/app_theme.dart';
 import 'package:medirem/data/database/app_database.dart';
+import 'package:medirem/data/repositories/slot_calculator.dart';
 import 'package:medirem/features/today/application/today_providers.dart';
 import 'package:medirem/features/today/presentation/today_screen.dart';
 
@@ -44,6 +45,7 @@ Future<void> _addDose(
           personId: 1,
           medicineId: medicineId,
           plannedAt: plannedAt,
+          logicalDate: SlotCalculator.logicalDateKey(plannedAt),
           amount: const Value<double>(1),
           status: Value<String>(status),
           takenAt: Value<DateTime?>(takenAt),

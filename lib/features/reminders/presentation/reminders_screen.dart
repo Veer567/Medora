@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/formatting/time_formatter.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../core/theme/medirem_theme_tokens.dart';
 import '../../../core/widgets/app_button.dart';
@@ -13,8 +14,10 @@ import '../../../core/widgets/status_tag.dart';
 import '../../../data/database/app_database.dart';
 import '../../../data/notifications/notification_service.dart';
 import '../../../data/repositories/medicine_repository.dart';
+import '../../../data/repositories/settings_repository.dart';
 import 'widgets/exact_alarm_banner.dart';
 import 'widgets/preview_reminder_banner.dart';
+import 'widgets/timezone_change_sheet.dart';
 
 class RemindersScreen extends ConsumerStatefulWidget {
   const RemindersScreen({super.key});
@@ -90,6 +93,7 @@ class _RemindersScreenState extends ConsumerState<RemindersScreen>
 
   Future<void> _preview() async {
     final medRepo = ref.read(medicineRepositoryProvider);
+    final settings = await ref.read(settingsRepositoryProvider).getSettings();
     final List<Medicine> meds = await medRepo.getActiveMedicines(personId: 1);
     if (!mounted) {
       return;
@@ -104,12 +108,17 @@ class _RemindersScreenState extends ConsumerState<RemindersScreen>
     final String title = med != null
         ? buildReminderTitle(med)
         : 'Amlodipine 5 mg';
+    final String previewTime = TimeFormatter.formatHm(
+      settings.defaultAfternoonTime,
+      preference: TimeFormatPreference.fromStorage(settings.timeFormat),
+      systemUses24Hour: MediaQuery.alwaysUse24HourFormatOf(context),
+    );
     await showPreviewReminder(
       context,
       pillColor: color,
       pillShape: shape,
       title: title,
-      subtitle: 'MediRem · now · Your 1:30 PM pill',
+      subtitle: 'MediRem · now · Your $previewTime pill',
     );
   }
 
@@ -266,6 +275,32 @@ class _RemindersScreenState extends ConsumerState<RemindersScreen>
           ),
           const SizedBox(height: 12),
 
+          // Do Not Disturb explainer (Spec 3.22)
+          AppCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text('Do Not Disturb', style: AppTypography.bodyBold(tokens)),
+                const SizedBox(height: 4),
+                Text(
+                  'MediRem reminders follow your phone\'s Do Not Disturb rules. '
+                  'To hear them while it is on, allow MediRem in your Do Not '
+                  'Disturb exceptions in system notification settings.',
+                  style: AppTypography.small(tokens),
+                ),
+                const SizedBox(height: 12),
+                AppButton(
+                  text: 'Notification settings',
+                  variant: AppButtonVariant.soft,
+                  onPressed: () => AppSettings.openAppSettings(
+                    type: AppSettingsType.notification,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+
           // Preview reminder
           AppCard(
             child: Column(
@@ -331,6 +366,18 @@ class _RemindersScreenState extends ConsumerState<RemindersScreen>
                             '${list.length} scheduled: '
                             '${list.map((e) => e.id).join(", ")}';
                       });
+                    },
+                  ),
+                  const SizedBox(height: 8),
+                  AppButton(
+                    text: 'Preview timezone change sheet',
+                    variant: AppButtonVariant.soft,
+                    onPressed: () async {
+                      await showTimeZoneChangeSheet(
+                        context,
+                        homeZoneId: 'Asia/Kolkata',
+                        newZoneId: 'Europe/London',
+                      );
                     },
                   ),
                 ],

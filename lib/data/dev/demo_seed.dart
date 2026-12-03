@@ -1,8 +1,9 @@
 import 'dart:convert';
 import 'package:drift/drift.dart';
 import '../database/app_database.dart';
+import '../repositories/slot_calculator.dart';
 
-/// Dev-only demo seed data matching docs/reference/medirem-demo.html lines 91-98.
+/// Dev-only demo seed data matching docs/reference/medirem-demo.html.
 /// Strictly excluded from release builds.
 class DemoSeed {
   DemoSeed._();
@@ -32,7 +33,8 @@ class DemoSeed {
 
     final int personId = owner.id;
     final DateTime now = DateTime.now();
-    final DateTime today = DateTime(now.year, now.month, now.day);
+    final DateTime logicalToday = SlotCalculator.logicalDateOf(now);
+    final String logicalKey = SlotCalculator.formatDateKey(logicalToday);
 
     // 1. Metformin 500 mg
     final int m1 = await db
@@ -119,9 +121,10 @@ class DemoSeed {
         .into(db.schedules)
         .insert(
           SchedulesCompanion.insert(
+            personId: personId,
             medicineId: m1,
             times: jsonEncode(<String>['08:00', '21:30']),
-            startDate: today,
+            startDate: logicalToday,
           ),
         );
 
@@ -129,9 +132,10 @@ class DemoSeed {
         .into(db.schedules)
         .insert(
           SchedulesCompanion.insert(
+            personId: personId,
             medicineId: m2,
             times: jsonEncode(<String>['08:00']),
-            startDate: today,
+            startDate: logicalToday,
           ),
         );
 
@@ -139,9 +143,10 @@ class DemoSeed {
         .into(db.schedules)
         .insert(
           SchedulesCompanion.insert(
+            personId: personId,
             medicineId: m3,
             times: jsonEncode(<String>['13:30']),
-            startDate: today,
+            startDate: logicalToday,
           ),
         );
 
@@ -149,9 +154,10 @@ class DemoSeed {
         .into(db.schedules)
         .insert(
           SchedulesCompanion.insert(
+            personId: personId,
             medicineId: m4,
             times: jsonEncode(<String>['20:00']),
-            startDate: today,
+            startDate: logicalToday,
           ),
         );
 
@@ -163,13 +169,32 @@ class DemoSeed {
             personId: personId,
             scheduleId: Value<int?>(s1),
             medicineId: m1,
-            plannedAt: DateTime(today.year, today.month, today.day, 8, 0),
+            plannedAt: DateTime(
+              logicalToday.year,
+              logicalToday.month,
+              logicalToday.day,
+              8,
+              0,
+            ),
+            logicalDate: logicalKey,
             status: const Value<String>('taken'),
             takenAt: Value<DateTime?>(
-              DateTime(today.year, today.month, today.day, 8, 5),
+              DateTime(
+                logicalToday.year,
+                logicalToday.month,
+                logicalToday.day,
+                8,
+                5,
+              ),
             ),
             recordedAt: Value<DateTime?>(
-              DateTime(today.year, today.month, today.day, 8, 5),
+              DateTime(
+                logicalToday.year,
+                logicalToday.month,
+                logicalToday.day,
+                8,
+                5,
+              ),
             ),
           ),
         );
@@ -181,13 +206,32 @@ class DemoSeed {
             personId: personId,
             scheduleId: Value<int?>(s2),
             medicineId: m2,
-            plannedAt: DateTime(today.year, today.month, today.day, 8, 0),
+            plannedAt: DateTime(
+              logicalToday.year,
+              logicalToday.month,
+              logicalToday.day,
+              8,
+              0,
+            ),
+            logicalDate: logicalKey,
             status: const Value<String>('taken'),
             takenAt: Value<DateTime?>(
-              DateTime(today.year, today.month, today.day, 8, 6),
+              DateTime(
+                logicalToday.year,
+                logicalToday.month,
+                logicalToday.day,
+                8,
+                6,
+              ),
             ),
             recordedAt: Value<DateTime?>(
-              DateTime(today.year, today.month, today.day, 8, 6),
+              DateTime(
+                logicalToday.year,
+                logicalToday.month,
+                logicalToday.day,
+                8,
+                6,
+              ),
             ),
           ),
         );
@@ -199,7 +243,14 @@ class DemoSeed {
             personId: personId,
             scheduleId: Value<int?>(s3),
             medicineId: m3,
-            plannedAt: DateTime(today.year, today.month, today.day, 13, 30),
+            plannedAt: DateTime(
+              logicalToday.year,
+              logicalToday.month,
+              logicalToday.day,
+              13,
+              30,
+            ),
+            logicalDate: logicalKey,
             status: const Value<String>('pending'),
           ),
         );
@@ -211,7 +262,14 @@ class DemoSeed {
             personId: personId,
             scheduleId: Value<int?>(s4),
             medicineId: m4,
-            plannedAt: DateTime(today.year, today.month, today.day, 20, 0),
+            plannedAt: DateTime(
+              logicalToday.year,
+              logicalToday.month,
+              logicalToday.day,
+              20,
+              0,
+            ),
+            logicalDate: logicalKey,
             status: const Value<String>('pending'),
           ),
         );
@@ -223,7 +281,14 @@ class DemoSeed {
             personId: personId,
             scheduleId: Value<int?>(s1),
             medicineId: m1,
-            plannedAt: DateTime(today.year, today.month, today.day, 21, 30),
+            plannedAt: DateTime(
+              logicalToday.year,
+              logicalToday.month,
+              logicalToday.day,
+              21,
+              30,
+            ),
+            logicalDate: logicalKey,
             status: const Value<String>('pending'),
           ),
         );

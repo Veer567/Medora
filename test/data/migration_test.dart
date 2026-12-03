@@ -22,6 +22,9 @@ void main() {
         expect(settings.first.lockScreenPrivacy, true);
         expect(settings.first.soundEnabled, true);
         expect(settings.first.reducedMotion, false);
+        expect(settings.first.dayStartMinutes, 240);
+        expect(settings.first.themeMode, 'system');
+        expect(settings.first.timeFormat, 'system');
 
         await db.close();
       },

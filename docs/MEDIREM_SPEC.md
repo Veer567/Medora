@@ -41,7 +41,7 @@ Cream #EDE7D6, amber #E8A33D, blue #4F7CAC, rose #E27D8F, green #7DB36B, lime #C
 - Support system text scaling. "Simple mode" sets the scale to about 1.25 and enlarges tap targets.
 
 ### Shape and spacing
-Radii: tray 22, compartment 15, card 18, buttons fully rounded (pill). Minimum tap target 44 dp. Borders are 1.5 dp `line`; the selected compartment uses a 2 dp `ink` border. Flat surfaces, no gradients, no drop shadows (except the notification banner).
+Radii: tray 22, compartment 15, card 18, buttons fully rounded (pill). Minimum tap target 44 dp. Borders are 1.5 dp `line`; the selected compartment uses a 2 dp `ink` border. Flat surfaces, no gradients, no drop shadows (except the notification preview banner).
 
 ### Motion and feedback
 | Event | Spec |
@@ -167,8 +167,18 @@ Decision: v1 supports several people on one device (for example "Me" and "Mom"),
 - **Family tab.** Add a short explainer card: "On this phone, or on their own phone?" People without a smartphone are added from the people row; people with their own phone are linked for live status.
 - **App lock and privacy.** One app lock covers all people; there is no per-person lock in v1 (say so in Settings).
 
-### 3.11 Settings (bottom sheet from the gear on Today)
-Name; toggles for Dark mode, Lid sound and Larger text; Reminder times (the same stepper rows as onboarding); a preview of the home-screen widget; a "Caring for someone?" account card with "Continue with Google" and "Stay a guest" (sign-in is never a blocking screen); Replay welcome; the medical disclaimer line. Additional production items: "Hide medicine names on the lock screen" (default ON), app lock (biometric or device credential), battery helper link, Export my data, Delete all my data (with a clear confirmation), and a short privacy note, the **People on this phone** block (section 3.16) and the **Backup** block (section 3.15).
+### 3.11 Settings (full-screen page)
+Opened from the settings icon (a sliders icon, not a sun or cog lookalike) on Today; it is a full-screen page with a back button, not a tab and not a bottom sheet. Sections are cards with small all-caps labels. Sub-flows (backup, add person, confirmations, report a problem, about) open as bottom sheets on top of it.
+1. **Account card (top).** Guest state: "You're using MediRem as a guest. Everything works without an account. Sign in only if you want to link family." and a **Sign in with Google** button. Signed-in state: avatar with initial, name, email, **Sign out** and **Delete account** (see 3.17). Below it, a "Your name" field (this is the only profile editing; there is no separate profile screen in v1).
+2. **People on this phone** (3.16): list with Rename and Remove, and "+ Add a person".
+3. **Reminders:** the four slot times with -30 / +30 steppers, "Count as missed after N min" (15 to 240), notification permission status, "Alarms & reminders" permission status with a **Fix** shortcut to the system page, and "Keep reminders reliable" (battery-optimisation guide for Xiaomi, Oppo, Samsung and others).
+4. **Privacy and security:** "Hide names on the lock screen" (default on; hides medicine and person names), **App lock** (biometric or device credential; one lock for everyone on the phone), with the explanatory line.
+5. **Backup and data:** Backup block (3.15), Deleted medicines (restore or delete forever), **Export my data** (saved through the share sheet), and **Delete all data on this phone** (red; confirmation sheet; removes every person, medicine, dose, setting and scheduled reminder; saved backup files are not affected).
+6. **Appearance:** Dark mode, Larger text, Lid sound, Reduce motion.
+7. **Help and support:** Help and FAQ, **Report a problem** (3.18), Send feedback, Rate MediRem, Share the app.
+8. **About:** About MediRem (short description and version), Medical disclaimer, Privacy policy, Terms of use, Open-source licences, Replay welcome, and the version line ("MediRem 2.0.0 (1)").
+9. **Developer (debug builds only, compiled out of release):** Load sample data, Clear sample data.
+Rules: every row is at least 52 dp high with a visible chevron or control; switches use real switch semantics and labels; toggles take effect immediately; destructive items are red and always confirmed. The home-screen widget is configured on the widget itself (3.12), not here.
 
 ### 3.12 Home-screen widget
 Small card on the tray colour: pill swatch, "Next · 1:30 PM", medicine and strength, and a **Taken** button that works without opening the app. It honours the lock-screen privacy setting (shows a generic label when names are hidden).
@@ -204,8 +214,15 @@ Feature-first folders (`core`, `data`, `features/{today,week,medicines,insights,
 - CI on GitHub Actions (analyze, test, build APK).
 - README with demo GIF, architecture diagram and a "design decisions" section (why the tray, why no brand colour).
 
-## 7. Out of scope for v1
-In-app purchases, ordering medicines online, doctor accounts, and any dosing advice.
+## 7. Out of scope for v1 (do NOT build; ask first)
+In-app purchases, ordering medicines online, doctor accounts, dosing or medical advice of any kind, and:
+- **Cycles** such as 21 days on and 7 days off, and **tapering** schedules (2, then 1, then half a tablet). Workaround: create separate courses.
+- **Meal-anchored timing** ("30 minutes before breakfast"). v1 uses clock times, slot defaults and instruction chips.
+- **Symptom, side-effect, blood-pressure or sugar logs**, doctor appointments, pet medicines, wearable apps.
+- **Screenshot and recent-apps privacy blocking** (dropped by decision).
+- **Crash reporting and analytics SDKs** (problems arrive through Report a problem; revisit later with explicit opt-in).
+- **Remote caregivers editing someone's schedule** (view-only status in v1; spec 3.16).
+- **Landscape or tablet-specific layouts** beyond the centred column (3.24).
 
 ## 8. Known gaps: decide and design BEFORE building (found in the demo audit)
 
@@ -242,3 +259,93 @@ These are not in the demo. Items 1 to 7 change the data model or core flows, so 
 ### Decisions made after the audit
 - **Multiple people on one phone: profiles on the same device in v1** (avatar chips at the top of Today, for example "Me" and "Mom"; notifications are labelled with the person; names stay hidden on the lock screen by default). Remote caregivers get view-only status in v1; remote editing is deferred and needs its own consent and security design. Add a `Person` table and `personId` on Medicine, Schedule and DoseEvent from the start.
 - Gaps 1, 2, 3 and 10 are designed in section 3.10; gaps 4 (missed doses) and 5 (taken earlier) in section 3.13. Gap 6 (edit, pause, finish, delete) is in section 3.14. Gap 8 (encrypted backup and restore) is in section 3.15. Gap 7 (profiles for several people on one phone) is in section 3.16. Remaining lower-risk gaps: 9 (refill flow), 11 (duplicate check on manual add), 12 (double-tap guard), 13 (remaining empty/error states), 14 and 15 (slot time rules).
+
+### 3.17 Account: sign in, sign out, delete account
+- **Guest is the default and fully functional.** The Sign in button appears only in Settings and where family linking needs it. Sign out and Delete account are never shown to guests.
+- **Sign out** (confirmation): "Your tray stays on this phone. Family links stop syncing until you sign in again." Clears tokens and cached cloud data on the device; does not touch medicines or history.
+- **Delete account** is different from **Delete all data on this phone**. It permanently deletes the account and all cloud data (links, synced status, push tokens), asks the user to type DELETE (and to re-authenticate if the session is old), states what stays on the phone, and cannot be undone. Linked family members are told the link ended. This must be reachable inside the app; also provide a web page or form for deletion requests where the app stores require it. Check current Apple and Google Play account-deletion and data-safety requirements before release and state what you found in the report.
+- Deleting the account never deletes local backups the user saved.
+
+### 3.18 Report a problem
+- A sheet with: a category (A reminder didn't ring, Wrong time or wrong day, The app crashed or froze, Something looks wrong, Something else), a description (10 to 1000 characters), and a switch "Include device info" (default on) that shows exactly what would be included: app version and build, Android or iOS version, phone model, notification permission, exact-alarm permission, battery-optimisation status.
+- Never included: medicine names, people, doses, history, backups, tokens or the database. No logs are attached unless the user opts in and can read them first.
+- Nothing is sent silently. In v1 the button ("Review and send") opens the user's email app with the report prepared and addressed to the support address (decide and configure it); the user sees the whole message before sending. No backend is needed.
+- Validation messages are short and specific ("Pick what went wrong", "Tell us a little more").
+
+### 3.19 About and legal
+About MediRem: one short paragraph and the version. Medical disclaimer text: "MediRem is a reminder tool. It doesn't give medical advice, doesn't diagnose anything and never tells you what dose to take. Always follow your doctor's or pharmacist's instructions." Privacy policy, Terms of use and Open-source licences open web pages or in-app pages; drafts must be reviewed by a qualified person before release. The Play Data Safety form and the App Store privacy details must match what the app really collects.
+
+### 3.20 Several medicines at the same time
+Very common (for example four pills at 8:00 AM). Rule: **a group is the set of pending doses for one person at one planned time.** Groups are derived, not stored; there is no new table.
+- **Tray.** Up to 3 pending pills show with their names. With 4 or more, the compartment switches to a compact grid of up to 6 pills with the caption "N pills" (the names are on the cards below). The lid shows the earliest time and the total count.
+- **Dose list.** When 2 or more doses share a time, a group header precedes their cards: the time, "N medicines", and a primary button **Take all** (all pending and not yet missed). If the group is missed, the button reads **I took them all** and opens the time picker once for the whole group. Individual cards keep their own Taken, Snooze, Skip and Taken earlier actions, so people can take them one by one or all at once.
+- **Instructions still matter.** Each card keeps its own instruction ("with food", "empty stomach"). If instructions in one group conflict, show a neutral line ("These have different instructions. Check each one.") and still allow Take all; never judge which is right.
+- **Take all is one action.** One toast ("3 medicines taken") with a single Undo that reverts every dose in the group and restores stock for each medicine. Stock decreases per medicine by its own dose amount. The pill-fall animation plays for all pills, then one lid-close if the compartment completes. Partial groups work: after some are taken, **Take all** applies to the rest.
+- **Missed, snooze, skip.** Missed and late are tracked per dose (per medicine), so Insights stay accurate. Snooze applies to the remaining pending doses of the group.
+- **Notifications: one per group.** A single notification per person and planned time: title "3 medicines at 8:00 AM" (prefixed with the person's name when there is more than one person), a list of the medicine names with their pill swatches, and actions **Take all**, **Snooze**, **Skip all**. A single-medicine group uses the normal Taken / Snooze / Skip layout. On the lock screen with the privacy setting on, names are hidden ("MediRem: time for a dose"). Notification IDs are derived from personId and planned time; when members of a group are resolved individually, update or cancel the notification so it lists only what is still pending. People are never merged: two people at the same time get two notifications, each labelled with its person.
+- **Platform limits.** iOS keeps only a limited number of pending local notifications (64), so grouping reduces the count; schedule only the nearest groups and top them up on app start and from notification actions. Check current Android and iOS limits.
+- **Doctor PDF and Insights** still list every medicine individually.
+- **Tests.** Group derivation by person and time; Take all with a partial group; Undo of a group restores every dose and stock; grouped notification content and action handling; the tray compact mode at 4, 6 and 8 pills.
+
+## 9. Second audit: remaining gaps (decide before the phase noted)
+Verified in the demo where marked "verified". Items 1 to 7 change the data model or core flows.
+
+1. **Day boundary and the Night slot (verified bug; designed in 3.21).** With the current rule (Morning is anything before 12:00) a dose at 00:30 to 05:59 lands in Morning. Decision: the logical day starts at 04:00 (configurable). Morning 04:00 to 11:59, Afternoon 12:00 to 16:59, Evening 17:00 to 20:59, Night 21:00 to 03:59. Doses after midnight belong to the previous logical day and sort after 23:59. Store `plannedAt` as a full instant plus a `logicalDate`. At the day boundary, any dose still pending becomes **Missed** (kept in history, never deleted). *Phase 2.*
+2. **New medicines must not create past doses (verified bug, fixed in the demo).** Adding a medicine at 1:40 PM with an 8:00 AM time used to create an instantly "missed" dose. Rule: the first dose is the next planned time from now; the toast says when it starts ("Starts at 8:00 PM" or "First dose tomorrow"). Optional step to design: "Did you already take today's earlier dose?" with Yes (log as taken at the planned time) or No. Onboarding follows the same rule. *Phase 2 and 5.*
+3. **History and past days (designed in 3.21).** In Insights, tapping a day opens a day detail (every dose with planned and actual time and status). Within the last 7 days the person can log a forgotten dose or correct a time; edited entries are marked "edited" and never silently overwrite the planned time. Today gets a "Yesterday" link to the same view. *Phase 7 (data in Phase 2).*
+4. **Out of stock (designed in 3.23: alerts come before it runs out).** The demo clamps stock at zero and says nothing (verified). When stock reaches 0: a "You've run out" card on the medicine and on Today with **Refill** and **Fix stock**; taking doses stays allowed because the count may be wrong. *Phase 5.*
+5. **Low-stock notification (designed in 3.23).** Once, quietly, when a medicine crosses the Low threshold (default 5 days), with a Refill action; never repeated daily. *Phase 3.*
+6. **Repeat reminders and sound (designed in 3.22).** Not in the demo (verified). Settings: "Remind me again" off, 1, 2 or 3 times, every 5 to 30 minutes (default: 2 times, 10 minutes), stopping as soon as the group is resolved; reminder sound choice from a small bundled set plus vibration on or off. Do Not Disturb: explain honestly that reminders follow the phone's rules; link to the system settings; do not request special do-not-disturb access in v1. Check current Android and iOS rules for alarm-style sounds before choosing the audio stream. *Phase 3.*
+7. **Time zone and travel (designed in 3.25).** Default: reminders follow the phone's local clock. Per medicine option "Keep my home time" for time-critical medicines. When the phone's time zone changes, show a one-time sheet: "Your time zone changed. Keep the same clock times here, or keep your home times?" Tests across time zone and DST changes. *Phase 2 and 3.*
+8. **As-needed maximum per day (optional, user-entered; designed in 3.26).** A "Most doses per day (from your prescription)" field next to the minimum gap. When logging reaches or passes it, show a neutral line ("You've logged 4 today. Your limit is 4. Ask your doctor or pharmacist if unsure"); the app never suggests a limit. *Phase 5.*
+9. **Theme and time format are not binary (designed in 3.24).** Dark mode is an on/off switch in the demo (verified). Use Theme: System (default) / Light / Dark, and Time format: System (default) / 12-hour / 24-hour; dates follow the locale. *Phase 5.*
+10. **Orientation, tablets, text size (designed in 3.24).** Portrait only on phones in v1; on tablets and foldables center the content with a maximum width (about 560 dp). Test the four-column tray at 200% text on a 360 dp phone, and fall back to a two-by-two tray if names clip. *Phase 4 and 11.*
+11. **Screenshot and app-switcher privacy.** Dropped by decision (not built in v1).
+12. **Crash reporting and analytics.** Decision: none in v1. Problems arrive through Report a problem. Revisit later with an explicit opt-in. *Decision recorded.*
+13. **Not in v1 (see section 7).** Cycles such as 21 days on and 7 off, tapering schedules (2, then 1, then half a tablet; workaround: separate courses), meal-anchored timing (before or after breakfast with an offset; v1 uses slot times and instruction chips), symptom, side-effect and vitals logs, appointments, pet medicines, wearables.
+14. **Carried over, lower risk.** Refill flow ("I refilled" with a new stock count), duplicate check on manual add, double-tap guard, remaining empty and error states, slot-time constraints and the Settings wording that slot defaults only seed new medicines.
+
+### 3.21 Day boundary, history and yesterday (resolves second-audit items 1 and 3)
+- **Logical day.** The day starts at a configurable time (default 04:00; Settings, Reminders, "Your day starts at", 02:00 to 06:00 in 30-minute steps). Night runs from 21:00 to the start of the next logical day, so a 00:30 dose is in Night and sorts after 23:59, and belongs to the logical day that began the evening before. Store `plannedAt` as a full instant plus `logicalDate`. All time comparisons (due, missed, late, sorting, grouping) use the logical day, never raw clock strings.
+- **Rollover.** When the logical day ends, every dose still pending becomes **Missed** (kept in history, never deleted) and a fresh day of doses is generated.
+- **Insights day detail.** Each day in the 14-day grid is a button (accessible name "Day N, tap for details"). It opens a sheet with the full date and one card per slot: the medicines in that slot, a status tag (Taken, Missed, Still to come) and, for taken doses that were corrected, "Taken 8:20 AM, edited".
+- **Fix a forgotten dose.** For days in the last 7, a missed slot offers "I did take it. Log it...", which opens a time picker and saves the slot as taken, marked **edited**; the planned time is never overwritten. Older than 7 days: read-only, with an explanation. Edits are included in the doctor PDF as "edited".
+- **Yesterday.** Today has a third segment, **Yesterday**, that opens the same detail for the previous logical day. Other people on the phone show "No history yet" until they have data. In the real app the detail lists the actual dose events (planned time, actual time, amount, status); the demo uses sample history.
+
+### 3.22 Repeat reminders, sound and Do Not Disturb (resolves second-audit items 5 and 6)
+- **Remind me again** (Settings, Reminders): Off, 1, 2 or 3 times (default 2), every 5 to 30 minutes in 5-minute steps (default 10). Repeats are for the whole group, stop the moment any action is taken on it, and are cancelled when the group is resolved from inside the app. The notification says so: "I'll remind you again in 10 min, up to 2 times, unless you answer." After the last repeat the dose stays pending until it becomes Missed through the normal grace window. Caregiver alerts (Family) are separate.
+- **Sound and vibration.** Choose Chime, Bell or Soft from a small bundled set (original, tiny, no third-party licence); Vibrate on or off. Verify current Android and iOS rules before choosing an alarm-style audio stream; default to the normal notification stream.
+- **Do Not Disturb.** Reminders follow the phone's rules. A Settings row explains how to allow MediRem in the Do Not Disturb exceptions and links to the system settings. The app does not request special Do Not Disturb access in v1.
+- **Refill alerts.** See 3.23 (proactive alerts before a medicine runs out, with pharmacy options).
+- **Scheduling.** Repeats count towards iOS's pending-notification limit, so schedule repeats only for the nearest groups and top them up on app start and from notification actions.
+
+### 3.23 Refill alerts: warn before a medicine runs out (resolves second-audit items 4 and 5, and first-audit gap 9)
+The alert must come **before** the medicine runs out, with a way to act on it immediately.
+- **Days left** = stock divided by (doses per day x amount per dose). As-needed medicines have no days left; they use a pill count instead (default alert at 5 pills, per-medicine override). Paused, finished and archived medicines never alert.
+- **Thresholds (customizable).** Settings, Reminders, **Refill alerts** (default on): the person chooses any of 10, 7, 5, 3, 2 and 1 days left (default **5 and 2**; at least one must stay selected) and the time of day to be told (default 09:00, 06:00 to 21:00 in 30-minute steps). Each medicine can override the first threshold in the add/edit form ("Refill alert at N days", default = use the settings).
+- **Alert behaviour (state machine).** Each threshold fires **once** when stock first crosses it, at the chosen time of day, and never repeats daily. A final alert fires when stock reaches 0 ("has run out"). **Remind me tomorrow** moves that alert to the same time next day. Recording a refill, or raising the stock above a threshold by editing, re-arms all thresholds. Alerts about several medicines on the same day are merged into one notification ("2 medicines running low") listing each with its days left.
+- **Notification.** Single: "Amlodipine: about 4 days left", actions **Find a pharmacy**, **I refilled**, **Tomorrow**. Grouped: "2 medicines running low" with **See them** and **Tomorrow**. With "Hide names on the lock screen" on, a locked phone shows only "MediRem: a medicine is running low". Notification IDs are scoped by person (3.16); alerts for other people on the phone say whose medicine it is once unlocked.
+- **In the app.** (1) A card at the top of Today ("Amlodipine is running low. About 4 days left at your current doses." with **Refill** and **Later**; several medicines: "2 medicines running low" with **See them**; at zero the card says "has run out" and adds "You can still log doses, in case the count is off"). (2) On Medicines, the card shows a Low or **Ran out** tag and a **Refill** button.
+- **Refill sheet.** Title "Refill {medicine}" and the stock line. Then pharmacy information cards, each with the name, distance, Open or Closed with hours, and exactly two actions: **Call** and **Directions** (opens the dialer and the maps app). The first card is **My pharmacy** if the person saved one (Settings, My pharmacy: name and phone, stored encrypted on the phone, works offline); below it, **Nearby** results (spec 3.7 and Phase 8: location is requested only when the sheet needs it, with clear messages for denied, off, offline and empty). Then "Already got more?": a stepper for the number of pills added (steps of 5) and **I refilled**, plus **Remind me tomorrow** and **Close**.
+- **Fix stock.** If the count is wrong, the medicine's edit form lets the person correct the stock; logging a refill adds to the current count.
+- **Privacy.** Nothing about the person's medicines is sent to pharmacies or to the places provider; only the search query and the coarse location needed for it. Call and Directions hand off to the phone's dialer and maps app.
+- **Tests.** Threshold crossing fires once and only once; multiple thresholds; re-arm after refill; zero stock alert; same-day merge; per-medicine override; as-needed pill threshold; paused or archived medicines are silent; "tomorrow" reschedule; lock-screen privacy text; refill sheet with and without My pharmacy and with location denied.
+
+### 3.24 Appearance, formats and layout (resolves second-audit items 9 and 10)
+- **Theme:** System (default, follows the phone's light or dark setting), Light or Dark; a three-way control in Settings, Appearance, applied immediately. Choosing System removes any forced theme.
+- **Time format:** System (default, follows the phone), 12-hour or 24-hour, applied **everywhere** a time is shown (tray lids, dose cards, group headers, missed and snooze text, notifications, reminder-time rows, day start, refill-alert time, history). The native time pickers follow the phone. Dates follow the locale.
+- **Text size:** Simple mode and the system text scale must never clip. When the effective text scale is 1.3 or more, the tray becomes a **2 x 2 grid** of compartments (Morning, Afternoon, Evening, Night) with the same states and labels; test at 200% on a 360 dp wide phone.
+- **Orientation and large screens:** portrait only on phones in v1. On tablets and foldables the content is centred in a column about 560 dp wide (nothing stretches edge to edge); landscape on tablets uses the same centred column. Test one tablet-size emulator.
+
+### 3.25 Time zones and travel (resolves second-audit item 7)
+- **Default:** reminders follow the phone's local clock (wall-clock times: 8:00 AM stays 8:00 AM wherever the phone is). Store the wall-clock time with the time zone id so DST changes stay correct.
+- **Per medicine, "Keep my home time"** (add/edit form, scheduled medicines only): for time-critical medicines the reminder stays on the home time zone's clock when the phone travels (8:00 AM India time rings at 2:30 AM in London). The form says so in plain words.
+- **Setting:** Settings, Reminders, "If my time zone changes": **Ask me** (default), **Follow phone**, **Keep home**.
+- **When the phone's time zone changes** and the setting is Ask me, show one sheet: "Your time zone changed. You are now on London time. Keep the same clock times here, or keep your home times?" with the clock-time consequence of each choice, and buttons Same clock times, Keep home times, Decide later. Medicines marked "Keep my home time" always stay on home time. The choice is remembered per trip and can be changed in Settings.
+- Rescheduling happens immediately and the logical-day rules (3.21) use the zone in effect for each dose. Tests across time zone and DST changes, including a trip that crosses the day boundary.
+
+### 3.26 As-needed maximum per day (resolves second-audit item 8)
+- Optional field, as-needed medicines only: **Most doses per day** (0 to 24, default "No limit"), labelled "Only fill these in if your prescription says so". The app never proposes a limit.
+- The As needed card shows "2 of 4 today" when a limit is set. Counting uses the logical day (3.21).
+- When the count has reached the limit and the person taps **Log a dose**, show a confirmation: "You've logged 4 today. Your limit from the prescription is 4. Ask your doctor or pharmacist if you are unsure. Log another dose anyway?" with **Log it** and Cancel. Wording stays neutral and never gives advice; the person can always log.
+- Tests: count resets at the day boundary; limit reached and exceeded; no limit set; the minimum gap (3.10) and the maximum together.

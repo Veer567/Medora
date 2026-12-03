@@ -22,6 +22,8 @@ Medicine _med({
     instructions: '',
     stockCount: 10,
     status: status,
+    keepHomeTime: false,
+    zeroStockAlertSent: false,
     createdAt: DateTime(2026, 1, 1),
   );
 }
@@ -38,9 +40,12 @@ DoseEvent _dose({
     personId: 1,
     medicineId: medicineId,
     plannedAt: plannedAt,
+    logicalDate: '2026-11-23',
+    timeZoneId: 'UTC',
     amount: 1.0,
     status: status,
     takenAt: takenAt,
+    isEdited: false,
   );
 }
 

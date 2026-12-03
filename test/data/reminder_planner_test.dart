@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:medirem/data/database/app_database.dart';
+import 'package:medirem/data/notifications/refill_alert_planner.dart';
 import 'package:medirem/data/notifications/reminder_planner.dart';
 
 DoseEvent _dose({
@@ -15,180 +16,230 @@ DoseEvent _dose({
     personId: personId,
     medicineId: medicineId,
     plannedAt: plannedAt,
+    logicalDate: '2026-11-28',
+    timeZoneId: 'UTC',
     amount: 1.0,
     status: status,
     snoozedUntil: snoozedUntil,
+    isEdited: false,
   );
 }
 
 void main() {
   const ReminderPlanner planner = ReminderPlanner();
-  final DateTime now = DateTime(2026, 11, 28, 9, 0);
+  final DateTime now = DateTime(2026, 11, 28, 7, 0);
 
-  group('ReminderPlanner.selectTargets', () {
-    test('keeps only future pending doses; notification id == dose id', () {
-      final List<DoseEvent> doses = <DoseEvent>[
-        _dose(
-          id: 1,
-          personId: 1,
-          medicineId: 10,
-          plannedAt: now.add(const Duration(hours: 1)),
-        ),
-        _dose(
-          id: 2,
-          personId: 1,
-          medicineId: 11,
-          plannedAt: now.subtract(const Duration(hours: 1)),
-        ),
-        _dose(
-          id: 3,
-          personId: 1,
-          medicineId: 12,
-          plannedAt: now.add(const Duration(hours: 2)),
-          status: 'taken',
-        ),
-        _dose(
-          id: 4,
-          personId: 1,
-          medicineId: 13,
-          plannedAt: now.add(const Duration(hours: 3)),
-          status: 'missed',
-        ),
-        _dose(
-          id: 5,
-          personId: 1,
-          medicineId: 14,
-          plannedAt: now.add(const Duration(hours: 4)),
-          status: 'skipped',
-        ),
-      ];
-      final List<ReminderTarget> targets = planner.selectTargets(
-        doses,
+  group('Grouped notifications (Spec 3.20)', () {
+    test(
+      'groups 1, 3, and 6 medicines sharing (personId, plannedAt) into one target',
+      () {
+        for (final int count in <int>[1, 3, 6]) {
+          final DateTime slot = now.add(const Duration(hours: 1));
+          final List<DoseEvent> doses = List<DoseEvent>.generate(
+            count,
+            (int i) => _dose(
+              id: i + 1,
+              personId: 1,
+              medicineId: 100 + i,
+              plannedAt: slot,
+            ),
+          );
+          final List<DoseGroupTarget> groups = planner.buildDoseGroupTargets(
+            doses,
+            now: now,
+            repeatCount: 0,
+          );
+          expect(groups.length, 1);
+          expect(groups.single.doseIds.length, count);
+          expect(groups.single.isMultiMedicine, count > 1);
+          expect(
+            groups.single.notificationId,
+            ReminderPlanner.groupNotificationId(1, slot),
+          );
+        }
+      },
+    );
+
+    test(
+      'never merges two different people at the exact same planned time',
+      () {
+        final DateTime slot = now.add(const Duration(hours: 1));
+        final List<DoseGroupTarget> groups = planner.buildDoseGroupTargets(
+          <DoseEvent>[
+            _dose(id: 1, personId: 1, medicineId: 10, plannedAt: slot),
+            _dose(id: 2, personId: 2, medicineId: 20, plannedAt: slot),
+          ],
+          now: now,
+          repeatCount: 0,
+        );
+        expect(groups.length, 2);
+        expect(groups.map((g) => g.personId).toSet(), <int>{1, 2});
+        expect(groups.map((g) => g.notificationId).toSet().length, 2);
+      },
+    );
+
+    test(
+      'partial group resolution keeps remaining members under same group ID',
+      () {
+        final DateTime slot = now.add(const Duration(hours: 1));
+        final List<DoseGroupTarget> before = planner.buildDoseGroupTargets(
+          <DoseEvent>[
+            _dose(id: 1, personId: 1, medicineId: 10, plannedAt: slot),
+            _dose(id: 2, personId: 1, medicineId: 11, plannedAt: slot),
+            _dose(id: 3, personId: 1, medicineId: 12, plannedAt: slot),
+          ],
+          now: now,
+          repeatCount: 0,
+        );
+        final List<DoseGroupTarget> after = planner.buildDoseGroupTargets(
+          <DoseEvent>[
+            _dose(
+              id: 1,
+              personId: 1,
+              medicineId: 10,
+              plannedAt: slot,
+              status: 'taken',
+            ),
+            _dose(id: 2, personId: 1, medicineId: 11, plannedAt: slot),
+            _dose(id: 3, personId: 1, medicineId: 12, plannedAt: slot),
+          ],
+          now: now,
+          repeatCount: 0,
+        );
+        expect(after.single.doseIds, <int>[2, 3]);
+        expect(after.single.notificationId, before.single.notificationId);
+      },
+    );
+  });
+
+  group('Repeat reminders & pending budget (Spec 3.20 & 3.22)', () {
+    test(
+      'schedules primary + repeatCount repeats and cancels all on resolve',
+      () {
+        final DateTime slot = now.add(const Duration(hours: 1));
+        final List<DoseEvent> pending = <DoseEvent>[
+          _dose(id: 1, personId: 1, medicineId: 10, plannedAt: slot),
+        ];
+        final List<ScheduledNotificationTarget> targets = planner
+            .selectUnifiedTargets(
+              doses: pending,
+              now: now,
+              repeatCount: 2,
+              repeatIntervalMinutes: 10,
+            );
+        expect(targets.length, 3);
+        expect(targets[0].fireAt, slot);
+        expect(targets[1].fireAt, slot.add(const Duration(minutes: 10)));
+        expect(targets[2].fireAt, slot.add(const Duration(minutes: 20)));
+        expect(targets.map((t) => t.id).toSet().length, 3);
+
+        // Once resolved, reconcile cancels primary AND both repeats.
+        final Set<int> currentlyScheduled = targets.map((t) => t.id).toSet();
+        final List<ScheduledNotificationTarget> afterTaken = planner
+            .selectUnifiedTargets(
+              doses: <DoseEvent>[
+                _dose(
+                  id: 1,
+                  personId: 1,
+                  medicineId: 10,
+                  plannedAt: slot,
+                  status: 'taken',
+                ),
+              ],
+              now: now,
+              repeatCount: 2,
+              repeatIntervalMinutes: 10,
+            );
+        expect(afterTaken, isEmpty);
+        final ReconcilePlan plan = planner.reconcile(
+          targets: afterTaken,
+          scheduledIds: currentlyScheduled,
+        );
+        expect(plan.toCancel.toSet(), currentlyScheduled);
+      },
+    );
+
+    test(
+      'caps combined dose groups, repeats, and refills at 60 (iOS budget)',
+      () {
+        final List<DoseEvent> many = List<DoseEvent>.generate(
+          30,
+          (int i) => _dose(
+            id: i + 1,
+            personId: 1,
+            medicineId: 1,
+            plannedAt: now.add(Duration(hours: 30 - i)),
+          ),
+        );
+        final List<ScheduledNotificationTarget> selected = planner
+            .selectUnifiedTargets(
+              doses: many,
+              now: now,
+              repeatCount: 2, // 30 * 3 = 90 candidates
+              repeatIntervalMinutes: 10,
+              refillGroups: <RefillNotificationGroup>[
+                RefillNotificationGroup(
+                  notificationId: 50010001,
+                  personId: 1,
+                  fireAt: now.add(const Duration(minutes: 30)),
+                  items: const <RefillAlertItem>[],
+                ),
+              ],
+            );
+        expect(selected.length, ReminderConfig.maxScheduled);
+        // Soonest notification (refill in 30 min) comes first.
+        expect(selected.first.id, 50010001);
+        for (int i = 0; i < selected.length - 1; i++) {
+          expect(!selected[i].fireAt.isAfter(selected[i + 1].fireAt), isTrue);
+        }
+      },
+    );
+
+    test('snoozed dose shifts group fireAt while plannedAt stays intact', () {
+      final DateTime planned = now.subtract(const Duration(minutes: 15));
+      final DateTime snooze = now.add(const Duration(minutes: 10));
+      final List<DoseGroupTarget> groups = planner.buildDoseGroupTargets(
+        <DoseEvent>[
+          _dose(
+            id: 1,
+            personId: 1,
+            medicineId: 1,
+            plannedAt: planned,
+            snoozedUntil: snooze,
+          ),
+        ],
         now: now,
+        repeatCount: 1,
+        repeatIntervalMinutes: 10,
       );
-      expect(targets.map((ReminderTarget t) => t.doseId).toList(), <int>[1]);
+      expect(groups.length, 2);
+      expect(groups.first.fireAt, snooze);
+      expect(groups.first.plannedAt, planned);
+      expect(groups.last.fireAt, snooze.add(const Duration(minutes: 10)));
+    });
+  });
+
+  group('Opaque payloads', () {
+    test('dose group payload encodes/decodes with zero PII', () {
+      final DateTime dt = DateTime(2026, 11, 28, 8, 0);
+      final String payload = ReminderPlanner.encodeDoseGroupPayload(2, dt);
+      expect(payload, startsWith('g:2:'));
+      expect(RegExp(r'^g:\d+:\d+$').hasMatch(payload), isTrue);
+      final ParsedDoseGroupPayload? parsed =
+          ReminderPlanner.parseDoseGroupPayload(payload);
+      expect(parsed, isNotNull);
+      expect(parsed!.personId, 2);
+      expect(parsed.plannedEpochSeconds, dt.millisecondsSinceEpoch ~/ 1000);
     });
 
-    test('orders soonest-first and respects the cap', () {
-      final List<DoseEvent> doses = List<DoseEvent>.generate(
-        5,
-        (int i) => _dose(
-          id: i + 1,
-          personId: 1,
-          medicineId: 1,
-          plannedAt: now.add(Duration(hours: 5 - i)),
-        ),
+    test('refill payload encodes/decodes opaque ids', () {
+      final ParsedRefillPayload? parsed = ReminderPlanner.parseRefillPayload(
+        'r:1:2026-11-28:3,7',
       );
-      final List<ReminderTarget> targets = planner.selectTargets(
-        doses,
-        now: now,
-        maxCount: 3,
-      );
-      expect(targets.length, 3);
-      for (int i = 0; i < targets.length - 1; i++) {
-        expect(targets[i].fireAt.isBefore(targets[i + 1].fireAt), isTrue);
-      }
+      expect(parsed, isNotNull);
+      expect(parsed!.personId, 1);
+      expect(parsed.dateKey, '2026-11-28');
+      expect(parsed.medicineIds, <int>[3, 7]);
     });
-  });
-
-  test('a snoozed dose fires at snoozedUntil (plannedAt untouched)', () {
-    final DoseEvent d = _dose(
-      id: 1,
-      personId: 1,
-      medicineId: 1,
-      plannedAt: now.subtract(const Duration(minutes: 30)),
-      snoozedUntil: now.add(const Duration(minutes: 10)),
-    );
-    expect(
-      ReminderPlanner.fireTimeFor(d, now),
-      now.add(const Duration(minutes: 10)),
-    );
-    final List<ReminderTarget> targets = planner.selectTargets(<DoseEvent>[
-      d,
-    ], now: now);
-    expect(targets.single.fireAt, now.add(const Duration(minutes: 10)));
-  });
-
-  test('reconcile cancels stale ids, schedules targets, is idempotent', () {
-    final List<DoseEvent> doses = <DoseEvent>[
-      _dose(
-        id: 1,
-        personId: 1,
-        medicineId: 1,
-        plannedAt: now.add(const Duration(hours: 1)),
-      ),
-      _dose(
-        id: 2,
-        personId: 1,
-        medicineId: 1,
-        plannedAt: now.add(const Duration(hours: 2)),
-      ),
-    ];
-    final List<ReminderTarget> targets = planner.selectTargets(doses, now: now);
-    final ReconcilePlan plan = planner.reconcile(
-      targets: targets,
-      scheduledIds: <int>{2, 3, 4},
-    );
-    expect(plan.toCancel.toSet(), <int>{3, 4});
-    expect(plan.toSchedule.map((ReminderTarget t) => t.doseId).toSet(), <int>{
-      1,
-      2,
-    });
-
-    // Idempotent: running again with the now-correct scheduled set cancels nothing.
-    final ReconcilePlan plan2 = planner.reconcile(
-      targets: targets,
-      scheduledIds: <int>{1, 2},
-    );
-    expect(plan2.toCancel, isEmpty);
-  });
-
-  group('runsOutSoon', () {
-    test('true when the furthest reminder is within 3 days', () {
-      final List<ReminderTarget> targets = planner.selectTargets(<DoseEvent>[
-        _dose(
-          id: 1,
-          personId: 1,
-          medicineId: 1,
-          plannedAt: now.add(const Duration(days: 2)),
-        ),
-      ], now: now);
-      expect(planner.runsOutSoon(targets, now: now), isTrue);
-    });
-
-    test('false when reminders extend past 3 days', () {
-      final List<ReminderTarget> targets = planner.selectTargets(<DoseEvent>[
-        _dose(
-          id: 1,
-          personId: 1,
-          medicineId: 1,
-          plannedAt: now.add(const Duration(days: 6)),
-        ),
-      ], now: now);
-      expect(planner.runsOutSoon(targets, now: now), isFalse);
-    });
-
-    test('false when there are no reminders at all', () {
-      expect(planner.runsOutSoon(<ReminderTarget>[], now: now), isFalse);
-    });
-  });
-
-  test('multi-person doses at the same time keep distinct ids and persons', () {
-    final List<ReminderTarget> targets = planner.selectTargets(<DoseEvent>[
-      _dose(
-        id: 1,
-        personId: 1,
-        medicineId: 1,
-        plannedAt: now.add(const Duration(hours: 1)),
-      ),
-      _dose(
-        id: 2,
-        personId: 2,
-        medicineId: 2,
-        plannedAt: now.add(const Duration(hours: 1)),
-      ),
-    ], now: now);
-    expect(targets.map((ReminderTarget t) => t.doseId).toSet(), <int>{1, 2});
-    expect(targets.map((ReminderTarget t) => t.personId).toSet(), <int>{1, 2});
   });
 }

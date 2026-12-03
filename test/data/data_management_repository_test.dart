@@ -61,11 +61,13 @@ void main() {
       },
     );
 
-    test('exportAllDataAsJson produces valid MRBK1 JSON', () async {
+    test('exportAllDataAsJson produces valid structured JSON', () async {
       await DemoSeed.seedDemoData(db);
       final jsonOutput = await repo.exportAllDataAsJson();
 
-      expect(jsonOutput, contains('"version": "MRBK1"'));
+      expect(jsonOutput, contains('"format": "medirem-json-v1"'));
+      expect(jsonOutput, contains('"dayStartMinutes": 240'));
+      expect(jsonOutput, contains('"logicalDate"'));
       expect(jsonOutput, contains('"name": "Metformin"'));
       expect(jsonOutput, contains('"name": "Amlodipine"'));
     });
