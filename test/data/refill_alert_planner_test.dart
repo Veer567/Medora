@@ -74,6 +74,8 @@ UserSetting _settings({
     tzChangeMode: 'ask',
     lockScreenPrivacy: true,
     appLockEnabled: false,
+    appLockDelaySeconds: 0,
+    onboardingCompleted: false,
     themeMode: 'system',
     timeFormat: 'system',
     simpleMode: false,

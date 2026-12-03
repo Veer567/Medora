@@ -203,6 +203,19 @@ class SettingsRepository {
     return _write(UserSettingsCompanion(appLockEnabled: Value<bool>(value)));
   }
 
+  Future<void> setAppLockDelaySeconds(int seconds) {
+    final int normalized = seconds.clamp(0, 3600);
+    return _write(
+      UserSettingsCompanion(appLockDelaySeconds: Value<int>(normalized)),
+    );
+  }
+
+  Future<void> setOnboardingCompleted(bool value) {
+    return _write(
+      UserSettingsCompanion(onboardingCompleted: Value<bool>(value)),
+    );
+  }
+
   Future<void> setThemeMode(String mode) {
     const Set<String> allowed = <String>{'system', 'light', 'dark'};
     final String normalized = allowed.contains(mode) ? mode : 'system';

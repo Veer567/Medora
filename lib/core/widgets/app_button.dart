@@ -69,9 +69,12 @@ class _AppButtonState extends State<AppButton> {
           widget.icon!,
           const SizedBox(width: 8.0),
         ],
-        Text(
-          widget.text,
-          style: AppTypography.bodyBold(tokens).copyWith(color: textColor),
+        Flexible(
+          child: Text(
+            widget.text,
+            textAlign: TextAlign.center,
+            style: AppTypography.bodyBold(tokens).copyWith(color: textColor),
+          ),
         ),
       ],
     );

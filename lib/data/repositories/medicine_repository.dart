@@ -72,6 +72,48 @@ class MedicineRepository {
     return query.watch();
   }
 
+  Stream<List<Schedule>> watchSchedules({int? personId}) {
+    final query = _db.select(_db.schedules);
+    if (personId != null) {
+      query.where(($SchedulesTable t) => t.personId.equals(personId));
+    }
+    return query.watch();
+  }
+
+  Future<List<Schedule>> getSchedulesForMedicine(int medicineId) {
+    return (_db.select(
+      _db.schedules,
+    )..where(($SchedulesTable t) => t.medicineId.equals(medicineId))).get();
+  }
+
+  /// Checks whether another active medicine for [personId] shares the same
+  /// brand or generic name (Spec 8 item 11).
+  Future<Medicine?> findDuplicateActive(
+    int personId, {
+    required String name,
+    String genericName = '',
+    int? excludeId,
+  }) async {
+    final String cleanName = name.trim().toLowerCase();
+    final String cleanGeneric = genericName.trim().toLowerCase();
+    if (cleanName.isEmpty) {
+      return null;
+    }
+    final List<Medicine> active = await getActiveMedicines(personId: personId);
+    for (final Medicine m in active) {
+      if (excludeId != null && m.id == excludeId) {
+        continue;
+      }
+      final String mName = m.name.trim().toLowerCase();
+      final String mGeneric = m.genericName.trim().toLowerCase();
+      if (mName == cleanName ||
+          (cleanGeneric.isNotEmpty && mGeneric == cleanGeneric)) {
+        return m;
+      }
+    }
+    return null;
+  }
+
   Future<List<Medicine>> getActiveMedicines({int? personId}) {
     final query = _db.select(_db.medicines)
       ..where(($MedicinesTable t) => t.status.equals('active'));

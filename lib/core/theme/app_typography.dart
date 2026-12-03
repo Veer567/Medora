@@ -67,6 +67,15 @@ class AppTypography {
     color: tokens.mute,
   );
 
+  /// Small Bold: 13 px, DM Sans 700
+  static TextStyle smallBold(MediRemThemeTokens tokens) => TextStyle(
+    fontFamily: fontDMSans,
+    fontWeight: FontWeight.w700,
+    fontSize: 13.0,
+    height: 1.4,
+    color: tokens.ink,
+  );
+
   /// Micro: 10 px, DM Sans 700, all-caps, tracked
   static TextStyle micro(MediRemThemeTokens tokens) => TextStyle(
     fontFamily: fontDMSans,

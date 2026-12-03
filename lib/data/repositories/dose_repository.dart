@@ -445,6 +445,15 @@ class DoseRepository {
     });
   }
 
+  Stream<List<AsNeededLog>> watchAsNeededLogsForPerson(int personId) {
+    return (_db.select(_db.asNeededLogs)
+          ..where(($AsNeededLogsTable t) => t.personId.equals(personId))
+          ..orderBy(<OrderingTerm Function($AsNeededLogsTable)>[
+            ($AsNeededLogsTable t) => OrderingTerm.desc(t.loggedAt),
+          ]))
+        .watch();
+  }
+
   Future<int> getAsNeededCountForLogicalDay({
     required int medicineId,
     required String logicalDateKey,

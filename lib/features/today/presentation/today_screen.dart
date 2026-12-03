@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -16,8 +17,15 @@ import '../../../core/widgets/pill_view.dart';
 import '../../../data/database/app_database.dart';
 import '../../../data/notifications/notification_service.dart';
 import '../../../data/repositories/dose_repository.dart';
+import '../../../data/repositories/medicine_lifecycle_service.dart';
+import '../../../data/repositories/medicine_repository.dart';
+import '../../../data/repositories/settings_repository.dart';
 import '../../../data/repositories/slot_calculator.dart';
+import '../../medicines/presentation/widgets/add_edit_medicine_sheet.dart';
+import '../../medicines/presentation/widgets/refill_sheet.dart';
+import '../../people/presentation/people_sheets.dart';
 import '../../reminders/presentation/widgets/preview_reminder_banner.dart';
+import '../../settings/presentation/widgets/backup_restore_sheets.dart';
 import '../../shell/presentation/widgets/coming_soon.dart';
 import '../application/today_providers.dart';
 import '../application/today_view_model.dart';
@@ -269,6 +277,14 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
     final List<Person> persons =
         ref.watch(personsStreamProvider).value ?? <Person>[];
     final UserSetting? settings = ref.watch(userSettingsStreamProvider).value;
+    final List<Medicine> medicines =
+        ref.watch(todayMedicinesProvider).value ?? const <Medicine>[];
+    final List<Schedule> schedules =
+        ref.watch(todaySchedulesProvider).value ?? const <Schedule>[];
+    final List<AsNeededLog> prnLogs =
+        ref.watch(todayAsNeededLogsProvider).value ?? const <AsNeededLog>[];
+    final bool hasAnyTakenDose =
+        ref.watch(hasAnyTakenDoseProvider).value ?? false;
     final int dayStartMinutes =
         settings?.dayStartMinutes ?? SlotCalculator.defaultDayStartMinutes;
 
@@ -309,6 +325,20 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
     }
 
     final SlotVm selected = view.slots[_selectedSlot];
+    final List<Medicine> activePrnMeds = medicines
+        .where((Medicine m) => m.status == 'active' && m.isAsNeeded)
+        .toList(growable: false);
+    final List<_LowMedEntry> lowMeds = _computeLowMeds(
+      medicines: medicines,
+      schedules: schedules,
+      settings: settings,
+      now: now,
+    );
+    final bool showBackupNudge = _shouldShowBackupNudge(
+      hasAnyTakenDose: hasAnyTakenDose,
+      settings: settings,
+      now: now,
+    );
 
     return Scaffold(
       backgroundColor: tokens.bg,
@@ -335,12 +365,17 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                       ref.read(simpleModeProvider.notifier).toggle(),
                 ),
                 PeopleRow(
-                  onAddPerson: () => showComingSoon(
-                    context,
-                    title: 'Add a person',
-                    phaseNote: 'Arrives in Phase 5 (People & settings)',
-                  ),
+                  onAddPerson: () => showAddOrRenamePersonSheet(context, ref),
                 ),
+                if (showBackupNudge) _backupNudgeCard(context, now),
+                if (lowMeds.isNotEmpty)
+                  _lowStockCard(
+                    context,
+                    entries: lowMeds,
+                    schedules: schedules,
+                    settings: settings,
+                    now: now,
+                  ),
                 DayWeekSegment(
                   onYesterday: () => showComingSoon(
                     context,
@@ -445,8 +480,28 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                             ),
                           ),
                       ],
-                      if (!view.hasAnyDoses)
-                        _emptyTrayCard(context, person?.name ?? ownerName),
+                      if (!view.hasAnyDoses && activePrnMeds.isEmpty)
+                        _emptyTrayCard(
+                          context,
+                          name: person?.name ?? ownerName,
+                          personId: personId,
+                          settings: settings,
+                          now: now,
+                          dayStartMinutes: dayStartMinutes,
+                          timeFormat: timeFormat,
+                          systemUses24Hour: systemUses24Hour,
+                        ),
+                      if (activePrnMeds.isNotEmpty)
+                        _asNeededSection(
+                          context,
+                          prnMeds: activePrnMeds,
+                          logs: prnLogs,
+                          now: now,
+                          dayStartMinutes: dayStartMinutes,
+                          timeFormat: timeFormat,
+                          systemUses24Hour: systemUses24Hour,
+                          personSuffix: personSuffix,
+                        ),
                     ],
                   ),
                 ),
@@ -458,7 +513,462 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
     );
   }
 
-  Widget _emptyTrayCard(BuildContext context, String name) {
+  bool _shouldShowBackupNudge({
+    required bool hasAnyTakenDose,
+    required UserSetting? settings,
+    required DateTime now,
+  }) {
+    if (!hasAnyTakenDose || settings == null) {
+      return false;
+    }
+    final DateTime? lastBackup = settings.lastBackupDate;
+    if (lastBackup != null && now.difference(lastBackup).inDays < 30) {
+      return false;
+    }
+    final DateTime? dismissedAt = settings.backupNudgeDismissedAt;
+    if (dismissedAt != null && now.difference(dismissedAt).inDays < 30) {
+      return false;
+    }
+    return true;
+  }
+
+  List<_LowMedEntry> _computeLowMeds({
+    required List<Medicine> medicines,
+    required List<Schedule> schedules,
+    required UserSetting? settings,
+    required DateTime now,
+  }) {
+    if (settings != null && !settings.refillAlertsEnabled) {
+      return const <_LowMedEntry>[];
+    }
+    final List<int> thresholds = settings != null
+        ? SettingsRepository.parseRefillThresholds(
+            settings.refillThresholdsDays,
+          )
+        : const <int>[5, 2];
+    final int defaultMaxDays = thresholds.isEmpty
+        ? 5
+        : thresholds.reduce(math.max);
+
+    final List<_LowMedEntry> out = <_LowMedEntry>[];
+    for (final Medicine m in medicines) {
+      if (m.status != 'active') {
+        continue;
+      }
+      final List<Schedule> medScheds = schedules
+          .where((Schedule s) => s.medicineId == m.id)
+          .toList(growable: false);
+      final int? daysLeft = MedicineRepository.computeDaysLeft(m, medScheds);
+      final int threshold = m.refillThresholdDays ?? defaultMaxDays;
+      final bool isLow =
+          m.stockCount <= 0 ||
+          (m.isAsNeeded
+              ? m.stockCount <= threshold
+              : (daysLeft != null && daysLeft <= threshold));
+      if (isLow) {
+        out.add(
+          _LowMedEntry(medicine: m, schedules: medScheds, daysLeft: daysLeft),
+        );
+      }
+    }
+    return out;
+  }
+
+  Widget _backupNudgeCard(BuildContext context, DateTime now) {
+    final tokens = context.tokens;
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: tokens.card,
+        borderRadius: BorderRadius.circular(tokens.radiusCard),
+        border: Border.all(color: tokens.soon, width: tokens.borderWidth),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Text('Back up your tray', style: AppTypography.bodyBold(tokens)),
+          const SizedBox(height: 4),
+          Text(
+            'There\'s no account, so a lost or replaced phone means starting over. A backup takes about a minute.',
+            style: AppTypography.small(tokens),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: AppButton(
+                  text: 'Back up now',
+                  onPressed: () => showBackupSheet(context, ref, now: now),
+                ),
+              ),
+              const SizedBox(width: 8),
+              AppButton(
+                text: 'Later',
+                variant: AppButtonVariant.soft,
+                onPressed: () async {
+                  await ref
+                      .read(settingsRepositoryProvider)
+                      .setBackupNudgeDismissedAt(now);
+                },
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _lowStockCard(
+    BuildContext context, {
+    required List<_LowMedEntry> entries,
+    required List<Schedule> schedules,
+    required UserSetting? settings,
+    required DateTime now,
+  }) {
+    final tokens = context.tokens;
+    final _LowMedEntry first = entries.first;
+    final bool many = entries.length > 1;
+    final bool ranOut = !many && first.medicine.stockCount <= 0;
+
+    String leftText(_LowMedEntry e) {
+      if (e.medicine.stockCount <= 0) {
+        return 'ran out';
+      }
+      if (e.daysLeft == null) {
+        return '${formatAmount(e.medicine.stockCount)} left';
+      }
+      return 'about ${e.daysLeft} ${e.daysLeft == 1 ? 'day' : 'days'} left';
+    }
+
+    final String heading = many
+        ? '${entries.length} medicines running low'
+        : ranOut
+        ? '${first.medicine.name} has run out'
+        : '${first.medicine.name} is running low';
+
+    final String body = many
+        ? entries
+              .map((_LowMedEntry e) => '${e.medicine.name} (${leftText(e)})')
+              .join(', ')
+        : ranOut
+        ? 'You can still log doses, in case the count is off.'
+        : '${leftText(first)} at your current doses.';
+
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: tokens.card,
+        borderRadius: BorderRadius.circular(tokens.radiusCard),
+        border: Border.all(
+          color: ranOut ? tokens.miss : tokens.soon,
+          width: tokens.borderWidth,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Text(
+            heading,
+            style: AppTypography.bodyBold(
+              tokens,
+            ).copyWith(color: ranOut ? tokens.miss : tokens.ink),
+          ),
+          const SizedBox(height: 4),
+          Text(body, style: AppTypography.small(tokens)),
+          const SizedBox(height: 12),
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: AppButton(
+                  text: many ? 'See them' : 'Refill',
+                  onPressed: () {
+                    if (many) {
+                      context.go('/medicines');
+                    } else {
+                      showRefillSheet(
+                        context,
+                        ref,
+                        medicine: first.medicine,
+                        schedules: first.schedules,
+                        settings: settings,
+                      );
+                    }
+                  },
+                ),
+              ),
+              const SizedBox(width: 8),
+              AppButton(
+                text: 'Later',
+                variant: AppButtonVariant.soft,
+                onPressed: () async {
+                  final MedicineLifecycleService service = ref.read(
+                    medicineLifecycleServiceProvider,
+                  );
+                  for (final _LowMedEntry e in entries) {
+                    await service.snoozeRefillTomorrow(e.medicine.id, now: now);
+                  }
+                },
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _asNeededSection(
+    BuildContext context, {
+    required List<Medicine> prnMeds,
+    required List<AsNeededLog> logs,
+    required DateTime now,
+    required int dayStartMinutes,
+    required TimeFormatPreference timeFormat,
+    required bool systemUses24Hour,
+    required String personSuffix,
+  }) {
+    final tokens = context.tokens;
+    final String todayKey = SlotCalculator.logicalDateKey(
+      now,
+      dayStartMinutes: dayStartMinutes,
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Padding(
+          padding: const EdgeInsets.only(top: 22, bottom: 4),
+          child: Text('As needed', style: AppTypography.serifHeader(tokens)),
+        ),
+        for (final Medicine m in prnMeds)
+          _buildPrnCard(
+            context,
+            medicine: m,
+            logs: logs.where((AsNeededLog l) => l.medicineId == m.id).toList(),
+            todayKey: todayKey,
+            now: now,
+            dayStartMinutes: dayStartMinutes,
+            timeFormat: timeFormat,
+            systemUses24Hour: systemUses24Hour,
+            personSuffix: personSuffix,
+          ),
+      ],
+    );
+  }
+
+  Widget _buildPrnCard(
+    BuildContext context, {
+    required Medicine medicine,
+    required List<AsNeededLog> logs,
+    required String todayKey,
+    required DateTime now,
+    required int dayStartMinutes,
+    required TimeFormatPreference timeFormat,
+    required bool systemUses24Hour,
+    required String personSuffix,
+  }) {
+    final tokens = context.tokens;
+    final AsNeededLog? lastLog = logs.isNotEmpty ? logs.first : null;
+    final int todayCount = logs
+        .where((AsNeededLog l) => l.logicalDate == todayKey)
+        .length;
+
+    final String doseText =
+        '${formatAmount(medicine.doseAmount)} ${unitLabel(medicine.doseAmount, medicine.unit)}';
+    final String lastText = lastLog != null
+        ? 'last logged ${TimeFormatter.formatTime(lastLog.loggedAt, preference: timeFormat, systemUses24Hour: systemUses24Hour)}'
+        : 'not logged yet';
+    final String gapText = (medicine.minGapHours ?? 0) > 0
+        ? ' · wait ${medicine.minGapHours} h between doses'
+        : '';
+    final String maxText = medicine.maxDosesPerDay != null
+        ? ' · $todayCount of ${medicine.maxDosesPerDay} today'
+        : '';
+
+    return Container(
+      margin: const EdgeInsets.only(top: 10),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Color.alphaBlend(
+          colorFromHex(medicine.colorHex).withValues(alpha: 0.14),
+          tokens.card,
+        ),
+        borderRadius: BorderRadius.circular(tokens.radiusCard),
+        border: Border.all(color: tokens.line, width: tokens.borderWidth),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              SizedBox(
+                width: 44,
+                height: 32,
+                child: Center(
+                  child: PillView(
+                    color: colorFromHex(medicine.colorHex),
+                    shape: PillShape.fromString(medicine.shape),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text.rich(
+                      TextSpan(
+                        children: <InlineSpan>[
+                          TextSpan(
+                            text: medicine.name,
+                            style: AppTypography.bodyBold(tokens),
+                          ),
+                          if (medicine.strength.isNotEmpty)
+                            TextSpan(
+                              text: ' ${medicine.strength}',
+                              style: AppTypography.small(tokens),
+                            ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '$doseText · $lastText$gapText$maxText',
+                      style: AppTypography.small(tokens),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          AppButton(
+            text: 'Log a dose',
+            isFullWidth: true,
+            onPressed: () => _logAsNeeded(
+              medicine: medicine,
+              todayCount: todayCount,
+              lastLog: lastLog,
+              now: now,
+              dayStartMinutes: dayStartMinutes,
+              personSuffix: personSuffix,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _logAsNeeded({
+    required Medicine medicine,
+    required int todayCount,
+    required AsNeededLog? lastLog,
+    required DateTime now,
+    required int dayStartMinutes,
+    required String personSuffix,
+  }) async {
+    final int? maxDaily = medicine.maxDosesPerDay;
+    if (maxDaily != null && todayCount >= maxDaily) {
+      final bool proceed = await _confirmAsNeededSheet(
+        title: 'Daily limit reached',
+        body:
+            'You\'ve logged $todayCount today. Your limit from the prescription is $maxDaily. Ask your doctor or pharmacist if you are unsure. Log another dose anyway?',
+      );
+      if (!proceed) return;
+    } else if (medicine.minGapHours != null &&
+        medicine.minGapHours! > 0 &&
+        lastLog != null) {
+      final int elapsedMins = now.difference(lastLog.loggedAt).inMinutes;
+      if (elapsedMins >= 0 && elapsedMins < medicine.minGapHours! * 60) {
+        final String ago = elapsedMins < 60
+            ? '$elapsedMins minutes'
+            : '${(elapsedMins / 60).floor()} h';
+        final bool proceed = await _confirmAsNeededSheet(
+          title: 'Log again?',
+          body: 'You logged ${medicine.name} $ago ago. Log it again?',
+        );
+        if (!proceed) return;
+      }
+    }
+
+    await _doseRepo.logAsNeededDose(
+      personId: medicine.personId,
+      medicineId: medicine.id,
+      amount: medicine.doseAmount,
+      loggedAt: now,
+      dayStartMinutes: dayStartMinutes,
+    );
+    unawaited(HapticFeedback.lightImpact());
+    await _sync();
+    if (!mounted) return;
+    final String doseText =
+        '${formatAmount(medicine.doseAmount)} ${unitLabel(medicine.doseAmount, medicine.unit)}';
+    final String maxStr = maxDaily != null
+        ? ' (${todayCount + 1} of $maxDaily today)'
+        : '';
+    ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            'Logged $doseText of ${medicine.name}$maxStr$personSuffix',
+          ),
+        ),
+      );
+  }
+
+  Future<bool> _confirmAsNeededSheet({
+    required String title,
+    required String body,
+  }) async {
+    final tokens = context.tokens;
+    final bool? ok = await showModalBottomSheet<bool>(
+      context: context,
+      useSafeArea: true,
+      builder: (BuildContext ctx) => Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Text(title, style: AppTypography.serifHeader(tokens)),
+            const SizedBox(height: 8),
+            Text(body, style: AppTypography.body(tokens)),
+            const SizedBox(height: 16),
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: AppButton(
+                    text: 'Log it',
+                    onPressed: () => Navigator.of(ctx).pop(true),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                AppButton(
+                  text: 'Cancel',
+                  variant: AppButtonVariant.soft,
+                  onPressed: () => Navigator.of(ctx).pop(false),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+    return ok ?? false;
+  }
+
+  Widget _emptyTrayCard(
+    BuildContext context, {
+    required String name,
+    required int personId,
+    required UserSetting? settings,
+    required DateTime now,
+    required int dayStartMinutes,
+    required TimeFormatPreference timeFormat,
+    required bool systemUses24Hour,
+  }) {
     final tokens = context.tokens;
     return Container(
       margin: const EdgeInsets.only(top: 14),
@@ -488,11 +998,27 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
             children: <Widget>[
               AppButton(
                 text: 'Add a medicine',
-                onPressed: () => showComingSoon(
-                  context,
-                  title: 'Add a medicine',
-                  phaseNote: 'Arrives in Phase 5 (Medicines)',
-                ),
+                onPressed: () async {
+                  final MedicineSaveResult? res =
+                      await showAddEditMedicineSheet(
+                        context,
+                        ref,
+                        personId: personId,
+                        settings: settings,
+                      );
+                  if (res != null && context.mounted) {
+                    final String msg = formatSaveMedicineToast(
+                      res,
+                      now: now,
+                      dayStartMinutes: dayStartMinutes,
+                      timeFormat: timeFormat,
+                      systemUses24Hour: systemUses24Hour,
+                    );
+                    ScaffoldMessenger.of(context)
+                      ..clearSnackBars()
+                      ..showSnackBar(SnackBar(content: Text(msg)));
+                  }
+                },
               ),
               AppButton(
                 text: 'Scan',
@@ -510,6 +1036,18 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
       ),
     );
   }
+}
+
+class _LowMedEntry {
+  const _LowMedEntry({
+    required this.medicine,
+    required this.schedules,
+    required this.daysLeft,
+  });
+
+  final Medicine medicine;
+  final List<Schedule> schedules;
+  final int? daysLeft;
 }
 
 class _DoseGroupHeader extends StatelessWidget {

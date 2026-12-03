@@ -9,14 +9,20 @@ import 'core/constants/app_constants.dart';
 import 'core/logging/app_logger.dart';
 import 'core/routing/app_router.dart';
 import 'core/theme/app_theme.dart';
+import 'core/theme/app_typography.dart';
+import 'core/theme/medirem_theme_tokens.dart';
 import 'core/theme/theme_mode_provider.dart';
+import 'core/widgets/app_button.dart';
+import 'core/widgets/medirem_logo.dart';
 import 'data/database/app_database.dart';
 import 'data/notifications/notification_service.dart';
 import 'data/notifications/timezone_coordinator.dart';
 import 'data/repositories/dose_repository.dart';
 import 'data/repositories/medicine_repository.dart';
 import 'data/repositories/settings_repository.dart';
+import 'data/security/app_lock_service.dart';
 import 'features/reminders/presentation/widgets/timezone_change_sheet.dart';
+import 'features/today/application/today_providers.dart';
 
 final pendingTimeZoneChangeProvider =
     NotifierProvider<PendingTimeZoneChangeNotifier, TimeZoneChangeInfo?>(
@@ -41,6 +47,7 @@ class MediRemApp extends ConsumerStatefulWidget {
 class _MediRemAppState extends ConsumerState<MediRemApp>
     with WidgetsBindingObserver {
   bool _orientationChecked = false;
+  bool _onboardingChecked = false;
 
   @override
   void initState() {
@@ -74,7 +81,13 @@ class _MediRemAppState extends ConsumerState<MediRemApp>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
+    final AppLockController lock = ref.read(appLockControllerProvider);
+    final DateTime now = ref.read(clockProvider)();
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      lock.onBackgrounded(now);
+    } else if (state == AppLifecycleState.resumed) {
+      lock.onResumed(now);
       _bootstrapReminders();
     }
   }
@@ -124,6 +137,29 @@ class _MediRemAppState extends ConsumerState<MediRemApp>
   Widget build(BuildContext context) {
     final router = ref.watch(appRouterProvider);
     final themeMode = ref.watch(themeModeProvider);
+    final lockController = ref.watch(appLockControllerProvider);
+
+    ref.listen<AsyncValue<UserSetting?>>(userSettingsStreamProvider, (
+      AsyncValue<UserSetting?>? prev,
+      AsyncValue<UserSetting?> next,
+    ) {
+      final UserSetting? s = next.value;
+      if (s == null) return;
+      lockController.syncSettings(
+        enabled: s.appLockEnabled,
+        delaySeconds: s.appLockDelaySeconds,
+      );
+      if (!_onboardingChecked) {
+        _onboardingChecked = true;
+        if (!s.onboardingCompleted) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) {
+              router.go('/onboarding');
+            }
+          });
+        }
+      }
+    });
 
     ref.listen<TimeZoneChangeInfo?>(pendingTimeZoneChangeProvider, (
       TimeZoneChangeInfo? prev,
@@ -160,13 +196,71 @@ class _MediRemAppState extends ConsumerState<MediRemApp>
       }
     });
 
-    return MaterialApp.router(
-      title: AppConstants.appDisplayName,
-      debugShowCheckedModeBanner: false,
-      theme: AppTheme.lightTheme,
-      darkTheme: AppTheme.darkTheme,
-      themeMode: themeMode,
-      routerConfig: router,
+    return ListenableBuilder(
+      listenable: lockController,
+      builder: (BuildContext ctx, Widget? _) {
+        return MaterialApp.router(
+          title: AppConstants.appDisplayName,
+          debugShowCheckedModeBanner: false,
+          theme: AppTheme.lightTheme,
+          darkTheme: AppTheme.darkTheme,
+          themeMode: themeMode,
+          routerConfig: router,
+          builder: (BuildContext innerCtx, Widget? child) {
+            if (!lockController.isLocked) {
+              return child ?? const SizedBox.shrink();
+            }
+            return _AppLockOverlay(lock: lockController);
+          },
+        );
+      },
+    );
+  }
+}
+
+class _AppLockOverlay extends StatelessWidget {
+  const _AppLockOverlay({required this.lock});
+
+  final AppLockController lock;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    return Scaffold(
+      backgroundColor: tokens.bg,
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 360),
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: <Widget>[
+                  const MediRemLogo(),
+                  const SizedBox(height: 24),
+                  Text(
+                    'MediRem is locked',
+                    style: AppTypography.serifHeader(tokens),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Unlock with your fingerprint, face, or device PIN to view your tray.',
+                    textAlign: TextAlign.center,
+                    style: AppTypography.small(tokens),
+                  ),
+                  const SizedBox(height: 20),
+                  AppButton(
+                    text: lock.isAuthenticating ? 'Checking...' : 'Unlock',
+                    isFullWidth: true,
+                    onPressed: lock.isAuthenticating ? null : lock.unlock,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

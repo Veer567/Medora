@@ -7,6 +7,7 @@ import '../../features/family/presentation/family_screen.dart';
 import '../../features/gallery/presentation/gallery_screen.dart';
 import '../../features/insights/presentation/insights_screen.dart';
 import '../../features/medicines/presentation/medicines_screen.dart';
+import '../../features/onboarding/presentation/onboarding_screen.dart';
 import '../../features/reminders/presentation/reminders_screen.dart';
 import '../../features/settings/presentation/settings_screen.dart';
 import '../../features/shell/presentation/app_shell.dart';
@@ -68,6 +69,14 @@ final appRouterProvider = Provider<GoRouter>((Ref ref) {
         ],
       ),
       // Top-level routes pushed over the shell.
+      GoRoute(
+        path: '/onboarding',
+        name: 'onboarding',
+        builder: (BuildContext context, GoRouterState state) {
+          final bool isReplay = state.uri.queryParameters['replay'] == '1';
+          return OnboardingScreen(isReplay: isReplay);
+        },
+      ),
       GoRoute(
         path: '/settings',
         name: 'settings',

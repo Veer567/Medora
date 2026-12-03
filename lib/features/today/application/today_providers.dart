@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/formatting/time_formatter.dart';
 import '../../../data/database/app_database.dart';
 import '../../../data/repositories/dose_repository.dart';
 import '../../../data/repositories/medicine_repository.dart';
+import '../../../data/repositories/person_repository.dart';
 import '../../../data/repositories/settings_repository.dart';
 import '../../../data/repositories/slot_calculator.dart';
 import 'today_view_model.dart';
@@ -23,21 +26,31 @@ class SelectedPersonNotifier extends Notifier<int> {
   void select(int personId) => state = personId;
 }
 
-/// Simple mode (≈1.25x text + larger targets).
+/// Simple mode (≈1.25x text + larger targets), persisted in UserSettings.
 final simpleModeProvider = NotifierProvider<SimpleModeNotifier, bool>(
   SimpleModeNotifier.new,
 );
 
 class SimpleModeNotifier extends Notifier<bool> {
   @override
-  bool build() => false;
+  bool build() {
+    return ref.watch(userSettingsStreamProvider).value?.simpleMode ?? false;
+  }
 
-  void toggle() => state = !state;
+  void toggle() {
+    final bool next = !state;
+    state = next;
+    unawaited(ref.read(settingsRepositoryProvider).setSimpleMode(next));
+  }
+
+  void setEnabled(bool enabled) {
+    state = enabled;
+    unawaited(ref.read(settingsRepositoryProvider).setSimpleMode(enabled));
+  }
 }
 
 final personsStreamProvider = StreamProvider<List<Person>>((Ref ref) {
-  final AppDatabase db = ref.watch(databaseProvider);
-  return db.select(db.persons).watch();
+  return ref.watch(personRepositoryProvider).watchPersons();
 });
 
 final userSettingsStreamProvider = StreamProvider<UserSetting?>((Ref ref) {
@@ -68,6 +81,33 @@ final todayMedicinesProvider = StreamProvider.autoDispose<List<Medicine>>((
   return ref
       .watch(medicineRepositoryProvider)
       .watchMedicines(personId: personId);
+});
+
+final todaySchedulesProvider = StreamProvider.autoDispose<List<Schedule>>((
+  Ref ref,
+) {
+  final int personId = ref.watch(selectedPersonProvider);
+  return ref
+      .watch(medicineRepositoryProvider)
+      .watchSchedules(personId: personId);
+});
+
+final todayAsNeededLogsProvider = StreamProvider.autoDispose<List<AsNeededLog>>(
+  (Ref ref) {
+    final int personId = ref.watch(selectedPersonProvider);
+    return ref
+        .watch(doseRepositoryProvider)
+        .watchAsNeededLogsForPerson(personId);
+  },
+);
+
+final hasAnyTakenDoseProvider = StreamProvider.autoDispose<bool>((Ref ref) {
+  final AppDatabase db = ref.watch(databaseProvider);
+  return (db.select(db.doseEvents)
+        ..where(($DoseEventsTable t) => t.status.equals('taken'))
+        ..limit(1))
+      .watch()
+      .map((List<DoseEvent> rows) => rows.isNotEmpty);
 });
 
 /// Combined Today view, or null while the underlying streams are first loading.

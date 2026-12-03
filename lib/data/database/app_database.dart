@@ -28,7 +28,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.executor);
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -40,6 +40,12 @@ class AppDatabase extends _$AppDatabase {
       );
       // Seed default settings
       await into(userSettings).insert(const UserSettingsCompanion());
+    },
+    onUpgrade: (Migrator m, int from, int to) async {
+      if (from < 2) {
+        await m.addColumn(userSettings, userSettings.appLockDelaySeconds);
+        await m.addColumn(userSettings, userSettings.onboardingCompleted);
+      }
     },
   );
 

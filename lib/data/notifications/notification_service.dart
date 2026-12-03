@@ -791,6 +791,14 @@ class NotificationService {
     return android ?? true;
   }
 
+  Future<bool> areNotificationsEnabled() async {
+    final AndroidFlutterLocalNotificationsPlugin? android = _android;
+    if (android == null) {
+      return true;
+    }
+    return await android.areNotificationsEnabled() ?? true;
+  }
+
   Future<bool> canScheduleExact() async {
     final AndroidFlutterLocalNotificationsPlugin? android = _android;
     if (android == null) {

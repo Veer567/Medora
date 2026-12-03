@@ -3841,6 +3841,31 @@ class $UserSettingsTable extends UserSettings
     ),
     defaultValue: const Constant(false),
   );
+  static const VerificationMeta _appLockDelaySecondsMeta =
+      const VerificationMeta('appLockDelaySeconds');
+  @override
+  late final GeneratedColumn<int> appLockDelaySeconds = GeneratedColumn<int>(
+    'app_lock_delay_seconds',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _onboardingCompletedMeta =
+      const VerificationMeta('onboardingCompleted');
+  @override
+  late final GeneratedColumn<bool> onboardingCompleted = GeneratedColumn<bool>(
+    'onboarding_completed',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("onboarding_completed" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
   static const VerificationMeta _themeModeMeta = const VerificationMeta(
     'themeMode',
   );
@@ -3957,6 +3982,8 @@ class $UserSettingsTable extends UserSettings
     lastKnownTimeZoneId,
     lockScreenPrivacy,
     appLockEnabled,
+    appLockDelaySeconds,
+    onboardingCompleted,
     themeMode,
     timeFormat,
     simpleMode,
@@ -4166,6 +4193,24 @@ class $UserSettingsTable extends UserSettings
         ),
       );
     }
+    if (data.containsKey('app_lock_delay_seconds')) {
+      context.handle(
+        _appLockDelaySecondsMeta,
+        appLockDelaySeconds.isAcceptableOrUnknown(
+          data['app_lock_delay_seconds']!,
+          _appLockDelaySecondsMeta,
+        ),
+      );
+    }
+    if (data.containsKey('onboarding_completed')) {
+      context.handle(
+        _onboardingCompletedMeta,
+        onboardingCompleted.isAcceptableOrUnknown(
+          data['onboarding_completed']!,
+          _onboardingCompletedMeta,
+        ),
+      );
+    }
     if (data.containsKey('theme_mode')) {
       context.handle(
         _themeModeMeta,
@@ -4317,6 +4362,14 @@ class $UserSettingsTable extends UserSettings
         DriftSqlType.bool,
         data['${effectivePrefix}app_lock_enabled'],
       )!,
+      appLockDelaySeconds: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}app_lock_delay_seconds'],
+      )!,
+      onboardingCompleted: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}onboarding_completed'],
+      )!,
       themeMode: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}theme_mode'],
@@ -4390,6 +4443,8 @@ class UserSetting extends DataClass implements Insertable<UserSetting> {
   /// Spec 3.11 / 3.16 / 3.24: privacy, security, appearance, feedback.
   final bool lockScreenPrivacy;
   final bool appLockEnabled;
+  final int appLockDelaySeconds;
+  final bool onboardingCompleted;
   final String themeMode;
   final String timeFormat;
   final bool simpleMode;
@@ -4420,6 +4475,8 @@ class UserSetting extends DataClass implements Insertable<UserSetting> {
     this.lastKnownTimeZoneId,
     required this.lockScreenPrivacy,
     required this.appLockEnabled,
+    required this.appLockDelaySeconds,
+    required this.onboardingCompleted,
     required this.themeMode,
     required this.timeFormat,
     required this.simpleMode,
@@ -4461,6 +4518,8 @@ class UserSetting extends DataClass implements Insertable<UserSetting> {
     }
     map['lock_screen_privacy'] = Variable<bool>(lockScreenPrivacy);
     map['app_lock_enabled'] = Variable<bool>(appLockEnabled);
+    map['app_lock_delay_seconds'] = Variable<int>(appLockDelaySeconds);
+    map['onboarding_completed'] = Variable<bool>(onboardingCompleted);
     map['theme_mode'] = Variable<String>(themeMode);
     map['time_format'] = Variable<String>(timeFormat);
     map['simple_mode'] = Variable<bool>(simpleMode);
@@ -4509,6 +4568,8 @@ class UserSetting extends DataClass implements Insertable<UserSetting> {
           : Value(lastKnownTimeZoneId),
       lockScreenPrivacy: Value(lockScreenPrivacy),
       appLockEnabled: Value(appLockEnabled),
+      appLockDelaySeconds: Value(appLockDelaySeconds),
+      onboardingCompleted: Value(onboardingCompleted),
       themeMode: Value(themeMode),
       timeFormat: Value(timeFormat),
       simpleMode: Value(simpleMode),
@@ -4565,6 +4626,12 @@ class UserSetting extends DataClass implements Insertable<UserSetting> {
       ),
       lockScreenPrivacy: serializer.fromJson<bool>(json['lockScreenPrivacy']),
       appLockEnabled: serializer.fromJson<bool>(json['appLockEnabled']),
+      appLockDelaySeconds: serializer.fromJson<int>(
+        json['appLockDelaySeconds'],
+      ),
+      onboardingCompleted: serializer.fromJson<bool>(
+        json['onboardingCompleted'],
+      ),
       themeMode: serializer.fromJson<String>(json['themeMode']),
       timeFormat: serializer.fromJson<String>(json['timeFormat']),
       simpleMode: serializer.fromJson<bool>(json['simpleMode']),
@@ -4602,6 +4669,8 @@ class UserSetting extends DataClass implements Insertable<UserSetting> {
       'lastKnownTimeZoneId': serializer.toJson<String?>(lastKnownTimeZoneId),
       'lockScreenPrivacy': serializer.toJson<bool>(lockScreenPrivacy),
       'appLockEnabled': serializer.toJson<bool>(appLockEnabled),
+      'appLockDelaySeconds': serializer.toJson<int>(appLockDelaySeconds),
+      'onboardingCompleted': serializer.toJson<bool>(onboardingCompleted),
       'themeMode': serializer.toJson<String>(themeMode),
       'timeFormat': serializer.toJson<String>(timeFormat),
       'simpleMode': serializer.toJson<bool>(simpleMode),
@@ -4637,6 +4706,8 @@ class UserSetting extends DataClass implements Insertable<UserSetting> {
     Value<String?> lastKnownTimeZoneId = const Value.absent(),
     bool? lockScreenPrivacy,
     bool? appLockEnabled,
+    int? appLockDelaySeconds,
+    bool? onboardingCompleted,
     String? themeMode,
     String? timeFormat,
     bool? simpleMode,
@@ -4675,6 +4746,8 @@ class UserSetting extends DataClass implements Insertable<UserSetting> {
         : this.lastKnownTimeZoneId,
     lockScreenPrivacy: lockScreenPrivacy ?? this.lockScreenPrivacy,
     appLockEnabled: appLockEnabled ?? this.appLockEnabled,
+    appLockDelaySeconds: appLockDelaySeconds ?? this.appLockDelaySeconds,
+    onboardingCompleted: onboardingCompleted ?? this.onboardingCompleted,
     themeMode: themeMode ?? this.themeMode,
     timeFormat: timeFormat ?? this.timeFormat,
     simpleMode: simpleMode ?? this.simpleMode,
@@ -4751,6 +4824,12 @@ class UserSetting extends DataClass implements Insertable<UserSetting> {
       appLockEnabled: data.appLockEnabled.present
           ? data.appLockEnabled.value
           : this.appLockEnabled,
+      appLockDelaySeconds: data.appLockDelaySeconds.present
+          ? data.appLockDelaySeconds.value
+          : this.appLockDelaySeconds,
+      onboardingCompleted: data.onboardingCompleted.present
+          ? data.onboardingCompleted.value
+          : this.onboardingCompleted,
       themeMode: data.themeMode.present ? data.themeMode.value : this.themeMode,
       timeFormat: data.timeFormat.present
           ? data.timeFormat.value
@@ -4798,6 +4877,8 @@ class UserSetting extends DataClass implements Insertable<UserSetting> {
           ..write('lastKnownTimeZoneId: $lastKnownTimeZoneId, ')
           ..write('lockScreenPrivacy: $lockScreenPrivacy, ')
           ..write('appLockEnabled: $appLockEnabled, ')
+          ..write('appLockDelaySeconds: $appLockDelaySeconds, ')
+          ..write('onboardingCompleted: $onboardingCompleted, ')
           ..write('themeMode: $themeMode, ')
           ..write('timeFormat: $timeFormat, ')
           ..write('simpleMode: $simpleMode, ')
@@ -4833,6 +4914,8 @@ class UserSetting extends DataClass implements Insertable<UserSetting> {
     lastKnownTimeZoneId,
     lockScreenPrivacy,
     appLockEnabled,
+    appLockDelaySeconds,
+    onboardingCompleted,
     themeMode,
     timeFormat,
     simpleMode,
@@ -4867,6 +4950,8 @@ class UserSetting extends DataClass implements Insertable<UserSetting> {
           other.lastKnownTimeZoneId == this.lastKnownTimeZoneId &&
           other.lockScreenPrivacy == this.lockScreenPrivacy &&
           other.appLockEnabled == this.appLockEnabled &&
+          other.appLockDelaySeconds == this.appLockDelaySeconds &&
+          other.onboardingCompleted == this.onboardingCompleted &&
           other.themeMode == this.themeMode &&
           other.timeFormat == this.timeFormat &&
           other.simpleMode == this.simpleMode &&
@@ -4899,6 +4984,8 @@ class UserSettingsCompanion extends UpdateCompanion<UserSetting> {
   final Value<String?> lastKnownTimeZoneId;
   final Value<bool> lockScreenPrivacy;
   final Value<bool> appLockEnabled;
+  final Value<int> appLockDelaySeconds;
+  final Value<bool> onboardingCompleted;
   final Value<String> themeMode;
   final Value<String> timeFormat;
   final Value<bool> simpleMode;
@@ -4929,6 +5016,8 @@ class UserSettingsCompanion extends UpdateCompanion<UserSetting> {
     this.lastKnownTimeZoneId = const Value.absent(),
     this.lockScreenPrivacy = const Value.absent(),
     this.appLockEnabled = const Value.absent(),
+    this.appLockDelaySeconds = const Value.absent(),
+    this.onboardingCompleted = const Value.absent(),
     this.themeMode = const Value.absent(),
     this.timeFormat = const Value.absent(),
     this.simpleMode = const Value.absent(),
@@ -4960,6 +5049,8 @@ class UserSettingsCompanion extends UpdateCompanion<UserSetting> {
     this.lastKnownTimeZoneId = const Value.absent(),
     this.lockScreenPrivacy = const Value.absent(),
     this.appLockEnabled = const Value.absent(),
+    this.appLockDelaySeconds = const Value.absent(),
+    this.onboardingCompleted = const Value.absent(),
     this.themeMode = const Value.absent(),
     this.timeFormat = const Value.absent(),
     this.simpleMode = const Value.absent(),
@@ -4991,6 +5082,8 @@ class UserSettingsCompanion extends UpdateCompanion<UserSetting> {
     Expression<String>? lastKnownTimeZoneId,
     Expression<bool>? lockScreenPrivacy,
     Expression<bool>? appLockEnabled,
+    Expression<int>? appLockDelaySeconds,
+    Expression<bool>? onboardingCompleted,
     Expression<String>? themeMode,
     Expression<String>? timeFormat,
     Expression<bool>? simpleMode,
@@ -5030,6 +5123,10 @@ class UserSettingsCompanion extends UpdateCompanion<UserSetting> {
         'last_known_time_zone_id': lastKnownTimeZoneId,
       if (lockScreenPrivacy != null) 'lock_screen_privacy': lockScreenPrivacy,
       if (appLockEnabled != null) 'app_lock_enabled': appLockEnabled,
+      if (appLockDelaySeconds != null)
+        'app_lock_delay_seconds': appLockDelaySeconds,
+      if (onboardingCompleted != null)
+        'onboarding_completed': onboardingCompleted,
       if (themeMode != null) 'theme_mode': themeMode,
       if (timeFormat != null) 'time_format': timeFormat,
       if (simpleMode != null) 'simple_mode': simpleMode,
@@ -5064,6 +5161,8 @@ class UserSettingsCompanion extends UpdateCompanion<UserSetting> {
     Value<String?>? lastKnownTimeZoneId,
     Value<bool>? lockScreenPrivacy,
     Value<bool>? appLockEnabled,
+    Value<int>? appLockDelaySeconds,
+    Value<bool>? onboardingCompleted,
     Value<String>? themeMode,
     Value<String>? timeFormat,
     Value<bool>? simpleMode,
@@ -5096,6 +5195,8 @@ class UserSettingsCompanion extends UpdateCompanion<UserSetting> {
       lastKnownTimeZoneId: lastKnownTimeZoneId ?? this.lastKnownTimeZoneId,
       lockScreenPrivacy: lockScreenPrivacy ?? this.lockScreenPrivacy,
       appLockEnabled: appLockEnabled ?? this.appLockEnabled,
+      appLockDelaySeconds: appLockDelaySeconds ?? this.appLockDelaySeconds,
+      onboardingCompleted: onboardingCompleted ?? this.onboardingCompleted,
       themeMode: themeMode ?? this.themeMode,
       timeFormat: timeFormat ?? this.timeFormat,
       simpleMode: simpleMode ?? this.simpleMode,
@@ -5184,6 +5285,12 @@ class UserSettingsCompanion extends UpdateCompanion<UserSetting> {
     if (appLockEnabled.present) {
       map['app_lock_enabled'] = Variable<bool>(appLockEnabled.value);
     }
+    if (appLockDelaySeconds.present) {
+      map['app_lock_delay_seconds'] = Variable<int>(appLockDelaySeconds.value);
+    }
+    if (onboardingCompleted.present) {
+      map['onboarding_completed'] = Variable<bool>(onboardingCompleted.value);
+    }
     if (themeMode.present) {
       map['theme_mode'] = Variable<String>(themeMode.value);
     }
@@ -5235,6 +5342,8 @@ class UserSettingsCompanion extends UpdateCompanion<UserSetting> {
           ..write('lastKnownTimeZoneId: $lastKnownTimeZoneId, ')
           ..write('lockScreenPrivacy: $lockScreenPrivacy, ')
           ..write('appLockEnabled: $appLockEnabled, ')
+          ..write('appLockDelaySeconds: $appLockDelaySeconds, ')
+          ..write('onboardingCompleted: $onboardingCompleted, ')
           ..write('themeMode: $themeMode, ')
           ..write('timeFormat: $timeFormat, ')
           ..write('simpleMode: $simpleMode, ')
@@ -8554,6 +8663,8 @@ typedef $$UserSettingsTableCreateCompanionBuilder =
       Value<String?> lastKnownTimeZoneId,
       Value<bool> lockScreenPrivacy,
       Value<bool> appLockEnabled,
+      Value<int> appLockDelaySeconds,
+      Value<bool> onboardingCompleted,
       Value<String> themeMode,
       Value<String> timeFormat,
       Value<bool> simpleMode,
@@ -8586,6 +8697,8 @@ typedef $$UserSettingsTableUpdateCompanionBuilder =
       Value<String?> lastKnownTimeZoneId,
       Value<bool> lockScreenPrivacy,
       Value<bool> appLockEnabled,
+      Value<int> appLockDelaySeconds,
+      Value<bool> onboardingCompleted,
       Value<String> themeMode,
       Value<String> timeFormat,
       Value<bool> simpleMode,
@@ -8711,6 +8824,16 @@ class $$UserSettingsTableFilterComposer
 
   ColumnFilters<bool> get appLockEnabled => $composableBuilder(
     column: $table.appLockEnabled,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get appLockDelaySeconds => $composableBuilder(
+    column: $table.appLockDelaySeconds,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get onboardingCompleted => $composableBuilder(
+    column: $table.onboardingCompleted,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -8869,6 +8992,16 @@ class $$UserSettingsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get appLockDelaySeconds => $composableBuilder(
+    column: $table.appLockDelaySeconds,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get onboardingCompleted => $composableBuilder(
+    column: $table.onboardingCompleted,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get themeMode => $composableBuilder(
     column: $table.themeMode,
     builder: (column) => ColumnOrderings(column),
@@ -9020,6 +9153,16 @@ class $$UserSettingsTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<int> get appLockDelaySeconds => $composableBuilder(
+    column: $table.appLockDelaySeconds,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get onboardingCompleted => $composableBuilder(
+    column: $table.onboardingCompleted,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<String> get themeMode =>
       $composableBuilder(column: $table.themeMode, builder: (column) => column);
 
@@ -9107,6 +9250,8 @@ class $$UserSettingsTableTableManager
                 Value<String?> lastKnownTimeZoneId = const Value.absent(),
                 Value<bool> lockScreenPrivacy = const Value.absent(),
                 Value<bool> appLockEnabled = const Value.absent(),
+                Value<int> appLockDelaySeconds = const Value.absent(),
+                Value<bool> onboardingCompleted = const Value.absent(),
                 Value<String> themeMode = const Value.absent(),
                 Value<String> timeFormat = const Value.absent(),
                 Value<bool> simpleMode = const Value.absent(),
@@ -9137,6 +9282,8 @@ class $$UserSettingsTableTableManager
                 lastKnownTimeZoneId: lastKnownTimeZoneId,
                 lockScreenPrivacy: lockScreenPrivacy,
                 appLockEnabled: appLockEnabled,
+                appLockDelaySeconds: appLockDelaySeconds,
+                onboardingCompleted: onboardingCompleted,
                 themeMode: themeMode,
                 timeFormat: timeFormat,
                 simpleMode: simpleMode,
@@ -9169,6 +9316,8 @@ class $$UserSettingsTableTableManager
                 Value<String?> lastKnownTimeZoneId = const Value.absent(),
                 Value<bool> lockScreenPrivacy = const Value.absent(),
                 Value<bool> appLockEnabled = const Value.absent(),
+                Value<int> appLockDelaySeconds = const Value.absent(),
+                Value<bool> onboardingCompleted = const Value.absent(),
                 Value<String> themeMode = const Value.absent(),
                 Value<String> timeFormat = const Value.absent(),
                 Value<bool> simpleMode = const Value.absent(),
@@ -9199,6 +9348,8 @@ class $$UserSettingsTableTableManager
                 lastKnownTimeZoneId: lastKnownTimeZoneId,
                 lockScreenPrivacy: lockScreenPrivacy,
                 appLockEnabled: appLockEnabled,
+                appLockDelaySeconds: appLockDelaySeconds,
+                onboardingCompleted: onboardingCompleted,
                 themeMode: themeMode,
                 timeFormat: timeFormat,
                 simpleMode: simpleMode,

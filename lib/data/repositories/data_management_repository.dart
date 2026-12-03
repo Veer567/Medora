@@ -150,6 +150,8 @@ class DataManagementRepository {
               'lastKnownTimeZoneId': settings.lastKnownTimeZoneId,
               'lockScreenPrivacy': settings.lockScreenPrivacy,
               'appLockEnabled': settings.appLockEnabled,
+              'appLockDelaySeconds': settings.appLockDelaySeconds,
+              'onboardingCompleted': settings.onboardingCompleted,
               'themeMode': settings.themeMode,
               'timeFormat': settings.timeFormat,
               'simpleMode': settings.simpleMode,

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:medirem/core/theme/app_theme.dart';
 import 'package:medirem/data/database/app_database.dart';
+import 'package:medirem/data/repositories/settings_repository.dart';
 import 'package:medirem/data/repositories/slot_calculator.dart';
 import 'package:medirem/features/today/application/today_providers.dart';
 import 'package:medirem/features/today/presentation/today_screen.dart';
@@ -60,6 +61,7 @@ Future<void> _dose(
 /// Seeds: Metformin 08:00 (morning), Amlodipine 13:30 (afternoon),
 /// Vitamin D 20:00 (evening). [allDone] marks every dose taken.
 Future<void> _seed(AppDatabase db, {bool allDone = false}) async {
+  await SettingsRepository(db).setLastBackupDate(_now);
   final int m1 = await _med(db, 'Metformin', '#EDE7D6', 'oval');
   final int m2 = await _med(db, 'Amlodipine', '#4F7CAC', 'capsule');
   final int m3 = await _med(db, 'Vitamin D3', '#E8A33D', 'tablet');

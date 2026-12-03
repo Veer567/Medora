@@ -171,6 +171,11 @@ class UserSettings extends Table {
       boolean().withDefault(const Constant(true))();
   BoolColumn get appLockEnabled =>
       boolean().withDefault(const Constant(false))();
+  IntColumn get appLockDelaySeconds => integer().withDefault(
+    const Constant(0),
+  )(); // 0=immediately, 60=1m, 300=5m
+  BoolColumn get onboardingCompleted =>
+      boolean().withDefault(const Constant(false))();
   TextColumn get themeMode =>
       text().withDefault(const Constant('system'))(); // system, light, dark
   TextColumn get timeFormat =>

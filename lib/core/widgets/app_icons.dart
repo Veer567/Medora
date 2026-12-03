@@ -16,6 +16,8 @@ enum AppIconType {
   flame,
   gear,
   plus,
+  back,
+  chevron,
 }
 
 /// AppIcon renders the exact 14 line icons from medirem-demo.html (lines 88-89 & 208)
@@ -303,6 +305,24 @@ class _AppIconPainter extends CustomPainter {
           ..lineTo(12, 19)
           ..moveTo(5, 12)
           ..lineTo(19, 12);
+        canvas.drawPath(path, strokePaint);
+        break;
+
+      case AppIconType.back:
+        // M15 6l-6 6 6 6
+        final Path path = Path()
+          ..moveTo(15, 6)
+          ..lineTo(9, 12)
+          ..lineTo(15, 18);
+        canvas.drawPath(path, strokePaint);
+        break;
+
+      case AppIconType.chevron:
+        // M9 6l6 6-6 6
+        final Path path = Path()
+          ..moveTo(9, 6)
+          ..lineTo(15, 12)
+          ..lineTo(9, 18);
         canvas.drawPath(path, strokePaint);
         break;
     }
