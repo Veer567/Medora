@@ -1,80 +1,225 @@
 import '../database/app_database.dart';
+import 'refill_alert_planner.dart';
 
-/// The three notification actions, per MEDIREM_SPEC.md 3.8.
-enum ReminderAction { taken, snooze, skip }
+/// All notification actions across single doses, grouped doses, and refill alerts
+/// (MEDIREM_SPEC.md §3.8, §3.20, §3.23).
+enum ReminderAction {
+  taken,
+  snooze,
+  skip,
+  takeAll,
+  skipAll,
+  refillFind,
+  refillDone,
+  refillSee,
+  refillTomorrow,
+}
 
-/// Tunables for reminder scheduling. Kept in one place so tests and the
-/// scheduler agree on the same numbers.
+enum NotificationTargetKind { doseGroup, doseRepeat, refill }
+
+/// Tunables for reminder scheduling.
 class ReminderConfig {
   const ReminderConfig._();
 
   /// How far ahead we materialise + schedule doses.
   static const int horizonDays = 7;
 
-  /// Hard cap on simultaneously scheduled reminders. iOS allows only 64
-  /// pending local notifications, so we stay comfortably under that and
-  /// top up from the foreground / action handlers as doses are resolved.
+  /// Hard cap on simultaneously scheduled reminders. iOS allows 64 pending
+  /// local notifications, so we stay comfortably under that across dose groups,
+  /// repeats, and refill alerts, topping up from foreground & action handlers.
   static const int maxScheduled = 60;
 
-  /// If the furthest scheduled reminder is nearer than this, we warn the user
-  /// in-app that reminders will soon run out (open the app to top up).
+  /// If the furthest scheduled reminder is nearer than this, warn in-app.
   static const Duration runsOutThreshold = Duration(days: 3);
 
   /// Snooze length, per spec ("Snooze 10 min").
   static const Duration snoozeDuration = Duration(minutes: 10);
 
-  /// Reserved notification id for the dev "test reminder" so it is never
-  /// mistaken for a dose notification during reconcile.
+  /// Reserved notification id for the dev "test reminder".
   static const int devTestNotificationId = 100100100;
 }
 
-/// A single dose that should have a scheduled reminder. The notification id is
-/// the [DoseEvent.id] so the scheduled set maps 1:1 onto database rows and
-/// reconcile can diff cleanly.
-class ReminderTarget {
-  const ReminderTarget({
-    required this.doseId,
+/// Parsed opaque dose-group payload (`g:<personId>:<epochSeconds>`).
+class ParsedDoseGroupPayload {
+  const ParsedDoseGroupPayload({
     required this.personId,
-    required this.medicineId,
-    required this.fireAt,
+    required this.plannedEpochSeconds,
   });
 
-  final int doseId;
   final int personId;
-  final int medicineId;
+  final int plannedEpochSeconds;
+}
+
+/// Parsed opaque refill payload (`r:<personId>:<YYYY-MM-DD>:<medId1,medId2>`).
+class ParsedRefillPayload {
+  const ParsedRefillPayload({
+    required this.personId,
+    required this.dateKey,
+    required this.medicineIds,
+  });
+
+  final int personId;
+  final String dateKey;
+  final List<int> medicineIds;
+}
+
+/// A grouped dose reminder (primary or repeat) for one `(personId, plannedAt)`
+/// slot (Spec 3.20 & 3.22).
+class DoseGroupTarget {
+  const DoseGroupTarget({
+    required this.notificationId,
+    required this.personId,
+    required this.plannedAt,
+    required this.fireAt,
+    required this.doseIds,
+    required this.medicineIds,
+    required this.repeatIndex,
+    required this.repeatTotal,
+    required this.repeatIntervalMinutes,
+  });
+
+  final int notificationId;
+  final int personId;
+  final DateTime plannedAt;
   final DateTime fireAt;
+  final List<int> doseIds;
+  final List<int> medicineIds;
+  final int repeatIndex; // 0 = primary, 1..3 = repeat
+  final int repeatTotal;
+  final int repeatIntervalMinutes;
 
-  @override
-  bool operator ==(Object other) =>
-      other is ReminderTarget &&
-      other.doseId == doseId &&
-      other.fireAt == fireAt;
+  bool get isRepeat => repeatIndex > 0;
+  bool get isMultiMedicine => doseIds.length > 1;
 
-  @override
-  int get hashCode => Object.hash(doseId, fireAt);
+  /// Opaque payload carrying only numeric personId + epoch seconds (Security Rule 5).
+  String get payload =>
+      'g:$personId:${plannedAt.millisecondsSinceEpoch ~/ 1000}';
+}
+
+/// Unified scheduled notification entry competing for the 60-notification budget.
+class ScheduledNotificationTarget {
+  const ScheduledNotificationTarget._({
+    required this.id,
+    required this.kind,
+    required this.personId,
+    required this.fireAt,
+    required this.payload,
+    this.doseGroup,
+    this.refillGroup,
+  });
+
+  factory ScheduledNotificationTarget.doseGroup(DoseGroupTarget group) {
+    return ScheduledNotificationTarget._(
+      id: group.notificationId,
+      kind: group.isRepeat
+          ? NotificationTargetKind.doseRepeat
+          : NotificationTargetKind.doseGroup,
+      personId: group.personId,
+      fireAt: group.fireAt,
+      payload: group.payload,
+      doseGroup: group,
+    );
+  }
+
+  factory ScheduledNotificationTarget.refill(RefillNotificationGroup refill) {
+    return ScheduledNotificationTarget._(
+      id: refill.notificationId,
+      kind: NotificationTargetKind.refill,
+      personId: refill.personId,
+      fireAt: refill.fireAt,
+      payload: refill.payload,
+      refillGroup: refill,
+    );
+  }
+
+  final int id;
+  final NotificationTargetKind kind;
+  final int personId;
+  final DateTime fireAt;
+  final String payload;
+  final DoseGroupTarget? doseGroup;
+  final RefillNotificationGroup? refillGroup;
 }
 
 /// The difference between what is scheduled and what should be scheduled.
 class ReconcilePlan {
   const ReconcilePlan({required this.toCancel, required this.toSchedule});
 
-  /// Notification ids currently scheduled that no longer correspond to a
-  /// pending dose (taken/skipped/missed/deleted) and must be cancelled.
   final List<int> toCancel;
-
-  /// Doses that should be (re)scheduled. Rescheduling an already-scheduled id
-  /// simply replaces it, so this is safe to apply unconditionally.
-  final List<ReminderTarget> toSchedule;
+  final List<ScheduledNotificationTarget> toSchedule;
 }
 
-/// Pure scheduling logic. No plugin calls, no I/O — fully unit-testable.
+/// Pure scheduling logic for grouped doses, repeats, refills, and the 60-slot
+/// pending-notification budget (MEDIREM_SPEC.md §3.20, §3.22, §3.23).
 class ReminderPlanner {
   const ReminderPlanner();
 
-  /// The time a dose's reminder should fire: its snooze target when snoozed
-  /// into the future, otherwise its planned time. [DoseEvent.plannedAt] is
-  /// never used as the fire time when a live snooze exists, but it is also
-  /// never mutated (adherence always uses plannedAt).
+  /// Deterministic 32-bit positive notification ID per `(personId, plannedAt,
+  /// repeatIndex)`. Disjoint from `devTestNotificationId` and refill IDs (`50M+`).
+  static int groupNotificationId(
+    int personId,
+    DateTime plannedAt, {
+    int repeatIndex = 0,
+  }) {
+    final int minuteBucket =
+        (plannedAt.toUtc().millisecondsSinceEpoch ~/ 60000) % 525600;
+    return 100000 +
+        (personId % 10) * 2102400 +
+        minuteBucket * 4 +
+        repeatIndex.clamp(0, 3);
+  }
+
+  static String encodeDoseGroupPayload(int personId, DateTime plannedAt) {
+    return 'g:$personId:${plannedAt.millisecondsSinceEpoch ~/ 1000}';
+  }
+
+  static ParsedDoseGroupPayload? parseDoseGroupPayload(String? payload) {
+    if (payload == null || !payload.startsWith('g:')) {
+      return null;
+    }
+    final List<String> parts = payload.split(':');
+    if (parts.length != 3) {
+      return null;
+    }
+    final int? personId = int.tryParse(parts[1]);
+    final int? epochSec = int.tryParse(parts[2]);
+    if (personId == null || epochSec == null) {
+      return null;
+    }
+    return ParsedDoseGroupPayload(
+      personId: personId,
+      plannedEpochSeconds: epochSec,
+    );
+  }
+
+  static ParsedRefillPayload? parseRefillPayload(String? payload) {
+    if (payload == null || !payload.startsWith('r:')) {
+      return null;
+    }
+    final List<String> parts = payload.split(':');
+    if (parts.length != 4) {
+      return null;
+    }
+    final int? personId = int.tryParse(parts[1]);
+    if (personId == null) {
+      return null;
+    }
+    final List<int> medIds = parts[3]
+        .split(',')
+        .map(int.tryParse)
+        .whereType<int>()
+        .toList();
+    if (medIds.isEmpty) {
+      return null;
+    }
+    return ParsedRefillPayload(
+      personId: personId,
+      dateKey: parts[2],
+      medicineIds: medIds,
+    );
+  }
+
+  /// Base fire time for a single dose: active `snoozedUntil` or `plannedAt`.
   static DateTime fireTimeFor(DoseEvent dose, DateTime now) {
     final DateTime? snoozed = dose.snoozedUntil;
     if (snoozed != null && snoozed.isAfter(now)) {
@@ -83,54 +228,161 @@ class ReminderPlanner {
     return dose.plannedAt;
   }
 
-  /// Chooses which doses to schedule: only `pending` doses whose fire time is
-  /// still in the future, soonest first, capped at [maxCount]. Taken, skipped
-  /// and missed doses are excluded.
-  List<ReminderTarget> selectTargets(
+  /// Derives grouped dose targets (primary + repeat notifications) from
+  /// pending [doses]. Resolved/missed/taken/skipped doses are excluded.
+  List<DoseGroupTarget> buildDoseGroupTargets(
     List<DoseEvent> doses, {
     required DateTime now,
+    int repeatCount = 2,
+    int repeatIntervalMinutes = 10,
+  }) {
+    final int clampedRepeats = repeatCount.clamp(0, 3);
+    final int clampedInterval = repeatIntervalMinutes.clamp(5, 30);
+
+    final Map<(int, int), List<DoseEvent>> grouped =
+        <(int, int), List<DoseEvent>>{};
+    for (final DoseEvent d in doses) {
+      if (d.status != 'pending') {
+        continue;
+      }
+      final int epochSec = d.plannedAt.millisecondsSinceEpoch ~/ 1000;
+      grouped.putIfAbsent((d.personId, epochSec), () => <DoseEvent>[]).add(d);
+    }
+
+    final List<DoseGroupTarget> out = <DoseGroupTarget>[];
+    for (final List<DoseEvent> members in grouped.values) {
+      members.sort((a, b) => a.id.compareTo(b.id));
+      final int personId = members.first.personId;
+      final DateTime plannedAt = members.first.plannedAt;
+
+      // If any member has a future snooze, use the earliest active snooze.
+      DateTime? snoozedFire;
+      for (final DoseEvent m in members) {
+        final DateTime? s = m.snoozedUntil;
+        if (s != null && s.isAfter(now)) {
+          if (snoozedFire == null || s.isBefore(snoozedFire)) {
+            snoozedFire = s;
+          }
+        }
+      }
+      final DateTime baseFire = snoozedFire ?? plannedAt;
+
+      final List<int> doseIds = members
+          .map((DoseEvent m) => m.id)
+          .toList(growable: false);
+      final List<int> medIds = members
+          .map((DoseEvent m) => m.medicineId)
+          .toList(growable: false);
+
+      if (baseFire.isAfter(now)) {
+        out.add(
+          DoseGroupTarget(
+            notificationId: groupNotificationId(personId, plannedAt),
+            personId: personId,
+            plannedAt: plannedAt,
+            fireAt: baseFire,
+            doseIds: doseIds,
+            medicineIds: medIds,
+            repeatIndex: 0,
+            repeatTotal: clampedRepeats,
+            repeatIntervalMinutes: clampedInterval,
+          ),
+        );
+      }
+
+      for (int r = 1; r <= clampedRepeats; r++) {
+        final DateTime repeatAt = baseFire.add(
+          Duration(minutes: r * clampedInterval),
+        );
+        if (!repeatAt.isAfter(now)) {
+          continue;
+        }
+        out.add(
+          DoseGroupTarget(
+            notificationId: groupNotificationId(
+              personId,
+              plannedAt,
+              repeatIndex: r,
+            ),
+            personId: personId,
+            plannedAt: plannedAt,
+            fireAt: repeatAt,
+            doseIds: doseIds,
+            medicineIds: medIds,
+            repeatIndex: r,
+            repeatTotal: clampedRepeats,
+            repeatIntervalMinutes: clampedInterval,
+          ),
+        );
+      }
+    }
+
+    out.sort((a, b) => a.fireAt.compareTo(b.fireAt));
+    return out;
+  }
+
+  /// Combines grouped dose targets, repeat targets, and refill alerts into a
+  /// single chronological queue capped at [maxCount] (default 60 for iOS).
+  List<ScheduledNotificationTarget> selectUnifiedTargets({
+    required List<DoseEvent> doses,
+    required DateTime now,
+    int repeatCount = 2,
+    int repeatIntervalMinutes = 10,
+    List<RefillNotificationGroup> refillGroups =
+        const <RefillNotificationGroup>[],
     int maxCount = ReminderConfig.maxScheduled,
   }) {
-    final List<ReminderTarget> targets = <ReminderTarget>[];
-    for (final DoseEvent dose in doses) {
-      if (dose.status != 'pending') {
-        continue;
-      }
-      final DateTime fireAt = fireTimeFor(dose, now);
-      if (!fireAt.isAfter(now)) {
-        continue;
-      }
-      targets.add(
-        ReminderTarget(
-          doseId: dose.id,
-          personId: dose.personId,
-          medicineId: dose.medicineId,
-          fireAt: fireAt,
-        ),
-      );
-    }
-    targets.sort(
-      (ReminderTarget a, ReminderTarget b) => a.fireAt.compareTo(b.fireAt),
+    final List<DoseGroupTarget> doseGroups = buildDoseGroupTargets(
+      doses,
+      now: now,
+      repeatCount: repeatCount,
+      repeatIntervalMinutes: repeatIntervalMinutes,
     );
-    if (targets.length > maxCount) {
-      return targets.sublist(0, maxCount);
+
+    final List<ScheduledNotificationTarget> combined =
+        <ScheduledNotificationTarget>[
+          for (final DoseGroupTarget g in doseGroups)
+            ScheduledNotificationTarget.doseGroup(g),
+          for (final RefillNotificationGroup r in refillGroups)
+            if (r.fireAt.isAfter(now)) ScheduledNotificationTarget.refill(r),
+        ];
+
+    combined.sort((a, b) {
+      final int cmp = a.fireAt.compareTo(b.fireAt);
+      if (cmp != 0) {
+        return cmp;
+      }
+      final int kindCmp = a.kind.index.compareTo(b.kind.index);
+      if (kindCmp != 0) {
+        return kindCmp;
+      }
+      return a.id.compareTo(b.id);
+    });
+
+    if (combined.length > maxCount) {
+      return combined.sublist(0, maxCount);
     }
-    return targets;
+    return combined;
   }
 
-  /// The furthest-out scheduled reminder, or null if none.
-  DateTime? horizonEnd(List<ReminderTarget> targets) {
-    if (targets.isEmpty) {
-      return null;
+  /// The furthest-out scheduled primary/repeat reminder, or null if none.
+  DateTime? horizonEnd(List<ScheduledNotificationTarget> targets) {
+    DateTime? latest;
+    for (final ScheduledNotificationTarget t in targets) {
+      if (t.kind == NotificationTargetKind.refill) {
+        continue;
+      }
+      if (latest == null || t.fireAt.isAfter(latest)) {
+        latest = t.fireAt;
+      }
     }
-    return targets
-        .map((ReminderTarget t) => t.fireAt)
-        .reduce((DateTime a, DateTime b) => a.isAfter(b) ? a : b);
+    return latest;
   }
 
-  /// Whether to warn that reminders will run out soon: there are reminders,
-  /// but the furthest one is nearer than [ReminderConfig.runsOutThreshold].
-  bool runsOutSoon(List<ReminderTarget> targets, {required DateTime now}) {
+  bool runsOutSoon(
+    List<ScheduledNotificationTarget> targets, {
+    required DateTime now,
+  }) {
     final DateTime? end = horizonEnd(targets);
     if (end == null) {
       return false;
@@ -138,14 +390,13 @@ class ReminderPlanner {
     return end.isBefore(now.add(ReminderConfig.runsOutThreshold));
   }
 
-  /// Diffs the desired [targets] against the currently [scheduledIds] to
-  /// produce cancels + (re)schedules. Idempotent.
+  /// Diffs desired [targets] against currently [scheduledIds]. Idempotent.
   ReconcilePlan reconcile({
-    required List<ReminderTarget> targets,
+    required List<ScheduledNotificationTarget> targets,
     required Set<int> scheduledIds,
   }) {
     final Set<int> targetIds = targets
-        .map((ReminderTarget t) => t.doseId)
+        .map((ScheduledNotificationTarget t) => t.id)
         .toSet();
     final List<int> toCancel = scheduledIds
         .where((int id) => !targetIds.contains(id))

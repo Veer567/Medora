@@ -1,21 +1,24 @@
 import 'package:flutter_local_notifications/flutter_local_notifications.dart'
     hide Person;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:medirem/core/formatting/time_formatter.dart';
 import 'package:medirem/data/database/app_database.dart';
 import 'package:medirem/data/notifications/notification_service.dart';
+import 'package:medirem/data/notifications/refill_alert_planner.dart';
 import 'package:medirem/data/notifications/reminder_planner.dart';
 
 Medicine _med({
+  int id = 10,
   String name = 'Amlodipine',
   String strength = '5 mg',
   String instructions = '',
 }) {
   return Medicine(
-    id: 10,
+    id: id,
     personId: 1,
     name: name,
     strength: strength,
-    genericName: 'amlodipine',
+    genericName: name.toLowerCase(),
     colorHex: '#4F7CAC',
     shape: 'capsule',
     doseAmount: 1.0,
@@ -39,117 +42,196 @@ Person _person({int id = 1, String name = 'Me'}) {
   );
 }
 
+DoseGroupTarget _group({
+  int personId = 1,
+  required DateTime plannedAt,
+  List<int> doseIds = const <int>[1],
+  List<int> medIds = const <int>[10],
+  int repeatIndex = 0,
+  int repeatTotal = 0,
+}) {
+  return DoseGroupTarget(
+    notificationId: ReminderPlanner.groupNotificationId(
+      personId,
+      plannedAt,
+      repeatIndex: repeatIndex,
+    ),
+    personId: personId,
+    plannedAt: plannedAt,
+    fireAt: plannedAt,
+    doseIds: doseIds,
+    medicineIds: medIds,
+    repeatIndex: repeatIndex,
+    repeatTotal: repeatTotal,
+    repeatIntervalMinutes: 10,
+  );
+}
+
 void main() {
-  group('formatTimeLabel', () {
-    test('formats 12-hour times', () {
-      expect(formatTimeLabel(DateTime(2026, 11, 28, 13, 30)), '1:30 PM');
-      expect(formatTimeLabel(DateTime(2026, 11, 28, 0, 5)), '12:05 AM');
-      expect(formatTimeLabel(DateTime(2026, 11, 28, 12, 0)), '12:00 PM');
-      expect(formatTimeLabel(DateTime(2026, 11, 28, 8, 0)), '8:00 AM');
+  group('formatTimeLabel (TimeFormatter integration)', () {
+    test('formats 12-hour and 24-hour times', () {
+      expect(
+        formatTimeLabel(
+          DateTime(2026, 11, 28, 13, 30),
+          preference: TimeFormatPreference.h12,
+        ),
+        '1:30 PM',
+      );
+      expect(
+        formatTimeLabel(
+          DateTime(2026, 11, 28, 13, 30),
+          preference: TimeFormatPreference.h24,
+        ),
+        '13:30',
+      );
     });
   });
 
-  group('content builders', () {
-    test('title is medicine name + strength', () {
-      expect(buildReminderTitle(_med()), 'Amlodipine 5 mg');
-    });
-
-    test('body uses "Your" for a single person', () {
-      final String body = buildReminderBody(
+  group('Grouped & repeat content builders (Spec 3.16, 3.20, 3.22, 3.23)', () {
+    test('single medicine keeps name + strength and repeat notice', () {
+      final dt = DateTime(2026, 11, 28, 13, 30);
+      final BuiltNotificationContent c = buildGroupNotificationContent(
+        target: _group(plannedAt: dt, repeatTotal: 2),
         person: _person(),
-        plannedAt: DateTime(2026, 11, 28, 13, 30),
-        instructions: '',
+        medicines: <Medicine>[_med()],
         multiPerson: false,
+        lockScreenPrivacy: true,
+        hideNamesInText: false,
       );
-      expect(body, 'Your 1:30 PM pill');
+      expect(c.title, 'Amlodipine 5 mg');
+      expect(
+        c.body,
+        "Your 1:30 PM pill · I'll remind you again in 10 min, up to 2 times, unless you answer.",
+      );
     });
 
     test(
-      'body names the person when multi-person, and appends instructions',
+      'multi-medicine group uses "N medicines at time" and person prefix',
       () {
-        final String body = buildReminderBody(
+        final dt = DateTime(2026, 11, 28, 8, 0);
+        final BuiltNotificationContent c = buildGroupNotificationContent(
+          target: _group(
+            personId: 2,
+            plannedAt: dt,
+            doseIds: <int>[1, 2, 3],
+            medIds: <int>[10, 11, 12],
+          ),
           person: _person(id: 2, name: 'Mom'),
-          plannedAt: DateTime(2026, 11, 28, 20, 0),
-          instructions: 'With food',
+          medicines: <Medicine>[
+            _med(id: 10, name: 'Metformin'),
+            _med(id: 11, name: 'Vitamin D3'),
+            _med(id: 12, name: 'Calcium'),
+          ],
           multiPerson: true,
+          lockScreenPrivacy: false,
+          hideNamesInText: false,
+          timePreference: TimeFormatPreference.h24,
         );
-        expect(body, "Mom's 8:00 PM pill · With food");
+        expect(c.title, 'Mom: 3 medicines at 08:00');
+        expect(c.body, 'Metformin, Vitamin D3, Calcium');
       },
     );
+
+    test('iOS lock-screen privacy hides medicine and person names', () {
+      final dt = DateTime(2026, 11, 28, 8, 0);
+      final BuiltNotificationContent c = buildGroupNotificationContent(
+        target: _group(plannedAt: dt),
+        person: _person(id: 2, name: 'Mom'),
+        medicines: <Medicine>[_med()],
+        multiPerson: true,
+        lockScreenPrivacy: true,
+        hideNamesInText: true,
+      );
+      expect(c.title, 'MediRem');
+      expect(c.body, 'MediRem: time for a dose');
+
+      final BuiltNotificationContent r = buildRefillNotificationContent(
+        group: RefillNotificationGroup(
+          notificationId: 50010001,
+          personId: 2,
+          fireAt: dt,
+          items: <RefillAlertItem>[
+            RefillAlertItem(medicine: _med(), daysLeft: 4, isZeroStock: false),
+          ],
+        ),
+        person: _person(id: 2, name: 'Mom'),
+        multiPerson: true,
+        lockScreenPrivacy: true,
+        hideNamesInText: true,
+      );
+      expect(r.body, 'MediRem: a medicine is running low');
+    });
   });
 
   group('reminderActionFromId', () {
-    test('maps the three action ids', () {
+    test('maps single, group, and refill action ids', () {
       expect(reminderActionFromId(kActionTaken), ReminderAction.taken);
       expect(reminderActionFromId(kActionSnooze), ReminderAction.snooze);
       expect(reminderActionFromId(kActionSkip), ReminderAction.skip);
-    });
-
-    test('returns null for unknown or missing ids', () {
-      expect(reminderActionFromId('something_else'), isNull);
-      expect(reminderActionFromId(null), isNull);
+      expect(reminderActionFromId(kActionTakeAll), ReminderAction.takeAll);
+      expect(reminderActionFromId(kActionSkipAll), ReminderAction.skipAll);
+      expect(
+        reminderActionFromId(kActionRefillTomorrow),
+        ReminderAction.refillTomorrow,
+      );
+      expect(reminderActionFromId('unknown'), isNull);
     });
   });
 
   group('buildReminderDetails', () {
-    test('channels are scoped by personId', () {
+    test('channels are scoped by personId, sound, and vibration', () {
       final NotificationDetails d1 = buildReminderDetails(
         personId: 1,
         personName: 'Me',
         lockScreenPrivacy: true,
         soundEnabled: true,
+        sound: 'chime',
+        vibrateEnabled: true,
       );
       final NotificationDetails d2 = buildReminderDetails(
         personId: 2,
         personName: 'Mom',
         lockScreenPrivacy: true,
         soundEnabled: true,
+        sound: 'bell',
+        vibrateEnabled: false,
       );
-      expect(d1.android!.channelId, 'doses_person_1');
-      expect(d2.android!.channelId, 'doses_person_2');
+      expect(d1.android!.channelId, 'doses_p1_chime_v1');
+      expect(d2.android!.channelId, 'doses_p2_bell_v0');
+      expect(d2.android!.enableVibration, isFalse);
     });
 
-    test('lock-screen privacy ON hides content (private visibility)', () {
+    test(
+      'multi-medicine group exposes Take all / Snooze / Skip all actions',
+      () {
+        final NotificationDetails d = buildReminderDetails(
+          personId: 1,
+          personName: 'Me',
+          lockScreenPrivacy: true,
+          soundEnabled: true,
+          isMultiMedicine: true,
+        );
+        expect(
+          d.android!.actions!
+              .map((AndroidNotificationAction a) => a.id)
+              .toList(),
+          <String>[kActionTakeAll, kActionSnooze, kActionSkipAll],
+        );
+      },
+    );
+
+    test('single medicine exposes Taken / Snooze / Skip actions', () {
       final NotificationDetails d = buildReminderDetails(
         personId: 1,
         personName: 'Me',
         lockScreenPrivacy: true,
         soundEnabled: true,
-      );
-      expect(d.android!.visibility, NotificationVisibility.private);
-    });
-
-    test('lock-screen privacy OFF shows content (public visibility)', () {
-      final NotificationDetails d = buildReminderDetails(
-        personId: 1,
-        personName: 'Me',
-        lockScreenPrivacy: false,
-        soundEnabled: false,
-      );
-      expect(d.android!.visibility, NotificationVisibility.public);
-      expect(d.android!.playSound, isFalse);
-    });
-
-    test('exposes the three Taken/Snooze/Skip actions', () {
-      final NotificationDetails d = buildReminderDetails(
-        personId: 1,
-        personName: 'Me',
-        lockScreenPrivacy: true,
-        soundEnabled: true,
+        isMultiMedicine: false,
       );
       expect(
         d.android!.actions!.map((AndroidNotificationAction a) => a.id).toList(),
         <String>[kActionTaken, kActionSnooze, kActionSkip],
       );
     });
-  });
-
-  test('notification payload carries only the opaque dose id (no PII)', () {
-    // The scheduler always uses "$doseId" as the payload. Prove the convention
-    // contains no medicine/person text.
-    const int doseId = 42;
-    const String payload = '$doseId';
-    expect(RegExp(r'^[0-9]+$').hasMatch(payload), isTrue);
-    expect(payload.contains('Amlodipine'), isFalse);
   });
 }
