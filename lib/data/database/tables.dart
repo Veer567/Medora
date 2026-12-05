@@ -13,6 +13,10 @@ class Persons extends Table {
   TextColumn get filledUntilDate => text().nullable()();
   DateTimeColumn get weekRefillReminderAt => dateTime().nullable()();
 
+  /// Phase 7 (Spec 3.4): bitmask of slots with a +15 min follow-up nudge
+  /// turned on (1=Morning, 2=Afternoon, 4=Evening/Night).
+  IntColumn get followUpSlotMask => integer().withDefault(const Constant(0))();
+
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
 }
 

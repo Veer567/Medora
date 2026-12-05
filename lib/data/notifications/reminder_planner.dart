@@ -1,4 +1,5 @@
 import '../database/app_database.dart';
+import '../repositories/slot_calculator.dart';
 import 'refill_alert_planner.dart';
 
 /// All notification actions across single doses, grouped doses, and refill alerts
@@ -201,6 +202,14 @@ class ReminderPlanner {
         repeatIndex.clamp(0, 3);
   }
 
+  /// Disjoint notification ID (`70M+`) for +15-min pattern-insight follow-up
+  /// nudges (Spec §3.4).
+  static int followUpNotificationId(int personId, DateTime plannedAt) {
+    final int minuteBucket =
+        (plannedAt.toUtc().millisecondsSinceEpoch ~/ 60000) % 525600;
+    return 70000000 + (personId % 10) * 600000 + minuteBucket;
+  }
+
   static String encodeDoseGroupPayload(int personId, DateTime plannedAt) {
     return 'g:$personId:${plannedAt.millisecondsSinceEpoch ~/ 1000}';
   }
@@ -267,6 +276,8 @@ class ReminderPlanner {
     required DateTime now,
     int repeatCount = 2,
     int repeatIntervalMinutes = 10,
+    Map<int, int> followUpSlotMaskByPerson = const <int, int>{},
+    int dayStartMinutes = SlotCalculator.defaultDayStartMinutes,
   }) {
     final int clampedRepeats = repeatCount.clamp(0, 3);
     final int clampedInterval = repeatIntervalMinutes.clamp(5, 30);
@@ -347,6 +358,40 @@ class ReminderPlanner {
           ),
         );
       }
+
+      // Dedicated +15-minute follow-up nudge from Insights pattern (Spec §3.4).
+      final int followUpMask = followUpSlotMaskByPerson[personId] ?? 0;
+      if (followUpMask != 0) {
+        final int slot = SlotCalculator.slotOf(
+          plannedAt,
+          dayStartMinutes: dayStartMinutes,
+        );
+        final int slotBit = slot == 0 ? 1 : (slot == 1 ? 2 : 4);
+        if ((followUpMask & slotBit) != 0) {
+          final DateTime followUpAt = baseFire.add(const Duration(minutes: 15));
+          final bool coveredByRepeat =
+              clampedRepeats > 0 &&
+              List<int>.generate(
+                clampedRepeats,
+                (int idx) => (idx + 1) * clampedInterval,
+              ).contains(15);
+          if (!coveredByRepeat && followUpAt.isAfter(now)) {
+            out.add(
+              DoseGroupTarget(
+                notificationId: followUpNotificationId(personId, plannedAt),
+                personId: personId,
+                plannedAt: plannedAt,
+                fireAt: followUpAt,
+                doseIds: doseIds,
+                medicineIds: medIds,
+                repeatIndex: 1,
+                repeatTotal: clampedRepeats > 0 ? clampedRepeats : 1,
+                repeatIntervalMinutes: 15,
+              ),
+            );
+          }
+        }
+      }
     }
 
     out.sort((a, b) => a.fireAt.compareTo(b.fireAt));
@@ -364,6 +409,8 @@ class ReminderPlanner {
     List<RefillNotificationGroup> refillGroups =
         const <RefillNotificationGroup>[],
     List<WeekRefillTarget> weekRefills = const <WeekRefillTarget>[],
+    Map<int, int> followUpSlotMaskByPerson = const <int, int>{},
+    int dayStartMinutes = SlotCalculator.defaultDayStartMinutes,
     int maxCount = ReminderConfig.maxScheduled,
   }) {
     final List<DoseGroupTarget> doseGroups = buildDoseGroupTargets(
@@ -371,6 +418,8 @@ class ReminderPlanner {
       now: now,
       repeatCount: repeatCount,
       repeatIntervalMinutes: repeatIntervalMinutes,
+      followUpSlotMaskByPerson: followUpSlotMaskByPerson,
+      dayStartMinutes: dayStartMinutes,
     );
 
     final List<ScheduledNotificationTarget> combined =

@@ -47,6 +47,7 @@ class DataManagementRepository {
               'isOwner': p.isOwner,
               'filledUntilDate': p.filledUntilDate,
               'weekRefillReminderAt': p.weekRefillReminderAt?.toIso8601String(),
+              'followUpSlotMask': p.followUpSlotMask,
               'createdAt': p.createdAt.toIso8601String(),
             },
           )

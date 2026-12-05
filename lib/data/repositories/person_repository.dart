@@ -152,4 +152,31 @@ class PersonRepository {
       ),
     );
   }
+
+  /// Sets a bit in [personId]'s 15-min follow-up reminder bitmask (Spec §3.4:
+  /// `1` = Morning, `2` = Afternoon, `4` = Evening/Night).
+  Future<void> enableFollowUpSlotMask(int personId, int maskBit) async {
+    final Person? existing = await getPerson(personId);
+    if (existing == null) {
+      return;
+    }
+    final int nextMask = (existing.followUpSlotMask | maskBit) & 0x7;
+    await (_db.update(_db.persons)
+          ..where(($PersonsTable t) => t.id.equals(personId)))
+        .write(PersonsCompanion(followUpSlotMask: Value<int>(nextMask)));
+  }
+
+  /// Clears a bit (or all bits if `null`) in [personId]'s follow-up bitmask.
+  Future<void> clearFollowUpSlotMask(int personId, {int? maskBit}) async {
+    final Person? existing = await getPerson(personId);
+    if (existing == null) {
+      return;
+    }
+    final int nextMask = maskBit == null
+        ? 0
+        : (existing.followUpSlotMask & ~maskBit) & 0x7;
+    await (_db.update(_db.persons)
+          ..where(($PersonsTable t) => t.id.equals(personId)))
+        .write(PersonsCompanion(followUpSlotMask: Value<int>(nextMask)));
+  }
 }

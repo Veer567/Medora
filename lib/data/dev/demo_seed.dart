@@ -8,7 +8,10 @@ import '../repositories/slot_calculator.dart';
 class DemoSeed {
   DemoSeed._();
 
-  static Future<void> seedDemoData(AppDatabase db) async {
+  static Future<void> seedDemoData(
+    AppDatabase db, {
+    bool includeHistory = false,
+  }) async {
     final existingMeds = await db.select(db.medicines).get();
     if (existingMeds.isNotEmpty) {
       return;
@@ -292,5 +295,54 @@ class DemoSeed {
             status: const Value<String>('pending'),
           ),
         );
+
+    // Seed 13 prior days of dev history when [includeHistory] is true so
+    // Insights stats, 14-day grid, missed-pattern card, and PDF can be previewed.
+    if (!includeHistory) {
+      return;
+    }
+    for (int daysAgo = 1; daysAgo <= 13; daysAgo++) {
+      final DateTime d = DateTime(
+        logicalToday.year,
+        logicalToday.month,
+        logicalToday.day - daysAgo,
+      );
+      final String dKey = SlotCalculator.formatDateKey(d);
+      final List<(int medId, int schedId, int h, int m, String status)>
+      slots = <(int, int, int, int, String)>[
+        (m1, s1, 8, 0, daysAgo == 10 ? 'missed' : 'taken'),
+        (m3, s3, 13, 30, 'taken'),
+        (
+          m4,
+          s4,
+          20,
+          0,
+          (daysAgo == 1 || daysAgo == 4 || daysAgo == 8) ? 'missed' : 'taken',
+        ),
+        (m1, s1, 21, 30, (daysAgo == 2 || daysAgo == 6) ? 'missed' : 'taken'),
+      ];
+      for (final (medId, schedId, h, min, status) in slots) {
+        final DateTime planned = DateTime(d.year, d.month, d.day, h, min);
+        final bool isTaken = status == 'taken';
+        await db
+            .into(db.doseEvents)
+            .insert(
+              DoseEventsCompanion.insert(
+                personId: personId,
+                scheduleId: Value<int?>(schedId),
+                medicineId: medId,
+                plannedAt: planned,
+                logicalDate: dKey,
+                status: Value<String>(status),
+                takenAt: Value<DateTime?>(
+                  isTaken ? planned.add(const Duration(minutes: 5)) : null,
+                ),
+                recordedAt: Value<DateTime?>(
+                  isTaken ? planned.add(const Duration(minutes: 5)) : null,
+                ),
+              ),
+            );
+      }
+    }
   }
 }

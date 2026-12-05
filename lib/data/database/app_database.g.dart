@@ -80,6 +80,18 @@ class $PersonsTable extends Persons with TableInfo<$PersonsTable, Person> {
         type: DriftSqlType.dateTime,
         requiredDuringInsert: false,
       );
+  static const VerificationMeta _followUpSlotMaskMeta = const VerificationMeta(
+    'followUpSlotMask',
+  );
+  @override
+  late final GeneratedColumn<int> followUpSlotMask = GeneratedColumn<int>(
+    'follow_up_slot_mask',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
   static const VerificationMeta _createdAtMeta = const VerificationMeta(
     'createdAt',
   );
@@ -100,6 +112,7 @@ class $PersonsTable extends Persons with TableInfo<$PersonsTable, Person> {
     isOwner,
     filledUntilDate,
     weekRefillReminderAt,
+    followUpSlotMask,
     createdAt,
   ];
   @override
@@ -155,6 +168,15 @@ class $PersonsTable extends Persons with TableInfo<$PersonsTable, Person> {
         ),
       );
     }
+    if (data.containsKey('follow_up_slot_mask')) {
+      context.handle(
+        _followUpSlotMaskMeta,
+        followUpSlotMask.isAcceptableOrUnknown(
+          data['follow_up_slot_mask']!,
+          _followUpSlotMaskMeta,
+        ),
+      );
+    }
     if (data.containsKey('created_at')) {
       context.handle(
         _createdAtMeta,
@@ -194,6 +216,10 @@ class $PersonsTable extends Persons with TableInfo<$PersonsTable, Person> {
         DriftSqlType.dateTime,
         data['${effectivePrefix}week_refill_reminder_at'],
       ),
+      followUpSlotMask: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}follow_up_slot_mask'],
+      )!,
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
@@ -218,6 +244,10 @@ class Person extends DataClass implements Insertable<Person> {
   /// evening reminder instant.
   final String? filledUntilDate;
   final DateTime? weekRefillReminderAt;
+
+  /// Phase 7 (Spec 3.4): bitmask of slots with a +15 min follow-up nudge
+  /// turned on (1=Morning, 2=Afternoon, 4=Evening/Night).
+  final int followUpSlotMask;
   final DateTime createdAt;
   const Person({
     required this.id,
@@ -226,6 +256,7 @@ class Person extends DataClass implements Insertable<Person> {
     required this.isOwner,
     this.filledUntilDate,
     this.weekRefillReminderAt,
+    required this.followUpSlotMask,
     required this.createdAt,
   });
   @override
@@ -243,6 +274,7 @@ class Person extends DataClass implements Insertable<Person> {
     if (!nullToAbsent || weekRefillReminderAt != null) {
       map['week_refill_reminder_at'] = Variable<DateTime>(weekRefillReminderAt);
     }
+    map['follow_up_slot_mask'] = Variable<int>(followUpSlotMask);
     map['created_at'] = Variable<DateTime>(createdAt);
     return map;
   }
@@ -261,6 +293,7 @@ class Person extends DataClass implements Insertable<Person> {
       weekRefillReminderAt: weekRefillReminderAt == null && nullToAbsent
           ? const Value.absent()
           : Value(weekRefillReminderAt),
+      followUpSlotMask: Value(followUpSlotMask),
       createdAt: Value(createdAt),
     );
   }
@@ -279,6 +312,7 @@ class Person extends DataClass implements Insertable<Person> {
       weekRefillReminderAt: serializer.fromJson<DateTime?>(
         json['weekRefillReminderAt'],
       ),
+      followUpSlotMask: serializer.fromJson<int>(json['followUpSlotMask']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
     );
   }
@@ -294,6 +328,7 @@ class Person extends DataClass implements Insertable<Person> {
       'weekRefillReminderAt': serializer.toJson<DateTime?>(
         weekRefillReminderAt,
       ),
+      'followUpSlotMask': serializer.toJson<int>(followUpSlotMask),
       'createdAt': serializer.toJson<DateTime>(createdAt),
     };
   }
@@ -305,6 +340,7 @@ class Person extends DataClass implements Insertable<Person> {
     bool? isOwner,
     Value<String?> filledUntilDate = const Value.absent(),
     Value<DateTime?> weekRefillReminderAt = const Value.absent(),
+    int? followUpSlotMask,
     DateTime? createdAt,
   }) => Person(
     id: id ?? this.id,
@@ -317,6 +353,7 @@ class Person extends DataClass implements Insertable<Person> {
     weekRefillReminderAt: weekRefillReminderAt.present
         ? weekRefillReminderAt.value
         : this.weekRefillReminderAt,
+    followUpSlotMask: followUpSlotMask ?? this.followUpSlotMask,
     createdAt: createdAt ?? this.createdAt,
   );
   Person copyWithCompanion(PersonsCompanion data) {
@@ -331,6 +368,9 @@ class Person extends DataClass implements Insertable<Person> {
       weekRefillReminderAt: data.weekRefillReminderAt.present
           ? data.weekRefillReminderAt.value
           : this.weekRefillReminderAt,
+      followUpSlotMask: data.followUpSlotMask.present
+          ? data.followUpSlotMask.value
+          : this.followUpSlotMask,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
     );
   }
@@ -344,6 +384,7 @@ class Person extends DataClass implements Insertable<Person> {
           ..write('isOwner: $isOwner, ')
           ..write('filledUntilDate: $filledUntilDate, ')
           ..write('weekRefillReminderAt: $weekRefillReminderAt, ')
+          ..write('followUpSlotMask: $followUpSlotMask, ')
           ..write('createdAt: $createdAt')
           ..write(')'))
         .toString();
@@ -357,6 +398,7 @@ class Person extends DataClass implements Insertable<Person> {
     isOwner,
     filledUntilDate,
     weekRefillReminderAt,
+    followUpSlotMask,
     createdAt,
   );
   @override
@@ -369,6 +411,7 @@ class Person extends DataClass implements Insertable<Person> {
           other.isOwner == this.isOwner &&
           other.filledUntilDate == this.filledUntilDate &&
           other.weekRefillReminderAt == this.weekRefillReminderAt &&
+          other.followUpSlotMask == this.followUpSlotMask &&
           other.createdAt == this.createdAt);
 }
 
@@ -379,6 +422,7 @@ class PersonsCompanion extends UpdateCompanion<Person> {
   final Value<bool> isOwner;
   final Value<String?> filledUntilDate;
   final Value<DateTime?> weekRefillReminderAt;
+  final Value<int> followUpSlotMask;
   final Value<DateTime> createdAt;
   const PersonsCompanion({
     this.id = const Value.absent(),
@@ -387,6 +431,7 @@ class PersonsCompanion extends UpdateCompanion<Person> {
     this.isOwner = const Value.absent(),
     this.filledUntilDate = const Value.absent(),
     this.weekRefillReminderAt = const Value.absent(),
+    this.followUpSlotMask = const Value.absent(),
     this.createdAt = const Value.absent(),
   });
   PersonsCompanion.insert({
@@ -396,6 +441,7 @@ class PersonsCompanion extends UpdateCompanion<Person> {
     this.isOwner = const Value.absent(),
     this.filledUntilDate = const Value.absent(),
     this.weekRefillReminderAt = const Value.absent(),
+    this.followUpSlotMask = const Value.absent(),
     this.createdAt = const Value.absent(),
   }) : name = Value(name);
   static Insertable<Person> custom({
@@ -405,6 +451,7 @@ class PersonsCompanion extends UpdateCompanion<Person> {
     Expression<bool>? isOwner,
     Expression<String>? filledUntilDate,
     Expression<DateTime>? weekRefillReminderAt,
+    Expression<int>? followUpSlotMask,
     Expression<DateTime>? createdAt,
   }) {
     return RawValuesInsertable({
@@ -415,6 +462,7 @@ class PersonsCompanion extends UpdateCompanion<Person> {
       if (filledUntilDate != null) 'filled_until_date': filledUntilDate,
       if (weekRefillReminderAt != null)
         'week_refill_reminder_at': weekRefillReminderAt,
+      if (followUpSlotMask != null) 'follow_up_slot_mask': followUpSlotMask,
       if (createdAt != null) 'created_at': createdAt,
     });
   }
@@ -426,6 +474,7 @@ class PersonsCompanion extends UpdateCompanion<Person> {
     Value<bool>? isOwner,
     Value<String?>? filledUntilDate,
     Value<DateTime?>? weekRefillReminderAt,
+    Value<int>? followUpSlotMask,
     Value<DateTime>? createdAt,
   }) {
     return PersonsCompanion(
@@ -435,6 +484,7 @@ class PersonsCompanion extends UpdateCompanion<Person> {
       isOwner: isOwner ?? this.isOwner,
       filledUntilDate: filledUntilDate ?? this.filledUntilDate,
       weekRefillReminderAt: weekRefillReminderAt ?? this.weekRefillReminderAt,
+      followUpSlotMask: followUpSlotMask ?? this.followUpSlotMask,
       createdAt: createdAt ?? this.createdAt,
     );
   }
@@ -462,6 +512,9 @@ class PersonsCompanion extends UpdateCompanion<Person> {
         weekRefillReminderAt.value,
       );
     }
+    if (followUpSlotMask.present) {
+      map['follow_up_slot_mask'] = Variable<int>(followUpSlotMask.value);
+    }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
@@ -477,6 +530,7 @@ class PersonsCompanion extends UpdateCompanion<Person> {
           ..write('isOwner: $isOwner, ')
           ..write('filledUntilDate: $filledUntilDate, ')
           ..write('weekRefillReminderAt: $weekRefillReminderAt, ')
+          ..write('followUpSlotMask: $followUpSlotMask, ')
           ..write('createdAt: $createdAt')
           ..write(')'))
         .toString();
@@ -5522,6 +5576,7 @@ typedef $$PersonsTableCreateCompanionBuilder =
       Value<bool> isOwner,
       Value<String?> filledUntilDate,
       Value<DateTime?> weekRefillReminderAt,
+      Value<int> followUpSlotMask,
       Value<DateTime> createdAt,
     });
 typedef $$PersonsTableUpdateCompanionBuilder =
@@ -5532,6 +5587,7 @@ typedef $$PersonsTableUpdateCompanionBuilder =
       Value<bool> isOwner,
       Value<String?> filledUntilDate,
       Value<DateTime?> weekRefillReminderAt,
+      Value<int> followUpSlotMask,
       Value<DateTime> createdAt,
     });
 
@@ -5648,6 +5704,11 @@ class $$PersonsTableFilterComposer
 
   ColumnFilters<DateTime> get weekRefillReminderAt => $composableBuilder(
     column: $table.weekRefillReminderAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get followUpSlotMask => $composableBuilder(
+    column: $table.followUpSlotMask,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -5796,6 +5857,11 @@ class $$PersonsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get followUpSlotMask => $composableBuilder(
+    column: $table.followUpSlotMask,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
@@ -5830,6 +5896,11 @@ class $$PersonsTableAnnotationComposer
 
   GeneratedColumn<DateTime> get weekRefillReminderAt => $composableBuilder(
     column: $table.weekRefillReminderAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get followUpSlotMask => $composableBuilder(
+    column: $table.followUpSlotMask,
     builder: (column) => column,
   );
 
@@ -5976,6 +6047,7 @@ class $$PersonsTableTableManager
                 Value<bool> isOwner = const Value.absent(),
                 Value<String?> filledUntilDate = const Value.absent(),
                 Value<DateTime?> weekRefillReminderAt = const Value.absent(),
+                Value<int> followUpSlotMask = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
               }) => PersonsCompanion(
                 id: id,
@@ -5984,6 +6056,7 @@ class $$PersonsTableTableManager
                 isOwner: isOwner,
                 filledUntilDate: filledUntilDate,
                 weekRefillReminderAt: weekRefillReminderAt,
+                followUpSlotMask: followUpSlotMask,
                 createdAt: createdAt,
               ),
           createCompanionCallback:
@@ -5994,6 +6067,7 @@ class $$PersonsTableTableManager
                 Value<bool> isOwner = const Value.absent(),
                 Value<String?> filledUntilDate = const Value.absent(),
                 Value<DateTime?> weekRefillReminderAt = const Value.absent(),
+                Value<int> followUpSlotMask = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
               }) => PersonsCompanion.insert(
                 id: id,
@@ -6002,6 +6076,7 @@ class $$PersonsTableTableManager
                 isOwner: isOwner,
                 filledUntilDate: filledUntilDate,
                 weekRefillReminderAt: weekRefillReminderAt,
+                followUpSlotMask: followUpSlotMask,
                 createdAt: createdAt,
               ),
           withReferenceMapper: (p0) => p0

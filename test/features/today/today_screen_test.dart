@@ -345,7 +345,7 @@ void main() {
     },
   );
 
-  testWidgets('tapping Yesterday opens Phase 7 placeholder', (
+  testWidgets('tapping Yesterday opens real DayDetailSheet for previous day', (
     WidgetTester tester,
   ) async {
     final int m1 = await _addMed(db, name: 'Amlodipine');
@@ -356,11 +356,8 @@ void main() {
     await tester.tap(find.text('Yesterday'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Yesterday\'s history'), findsOneWidget);
-    expect(
-      find.text('Arrives in Phase 7 (Insights & history)'),
-      findsOneWidget,
-    );
+    expect(find.text('Sunday, 22 November'), findsOneWidget);
+    expect(find.textContaining('Yesterday'), findsWidgets);
 
     await _disposeTree(tester);
   });

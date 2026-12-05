@@ -24,6 +24,7 @@ void main() {
       isOwner: id == 1,
       filledUntilDate: filledUntilDate,
       weekRefillReminderAt: weekRefillReminderAt,
+      followUpSlotMask: 0,
       createdAt: DateTime(2026, 11, 1),
     );
   }

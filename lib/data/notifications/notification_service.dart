@@ -965,6 +965,10 @@ class NotificationService {
           repeatIntervalMinutes: settings.repeatIntervalMinutes,
           refillGroups: refillEval.groups,
           weekRefills: weekRefills,
+          followUpSlotMaskByPerson: <int, int>{
+            for (final Person p in persons) p.id: p.followUpSlotMask,
+          },
+          dayStartMinutes: settings.dayStartMinutes,
         );
 
     final List<PendingNotificationRequest> pending = await _plugin

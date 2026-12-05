@@ -1087,7 +1087,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             title: 'Load sample data',
             onTap: () async {
               final AppDatabase db = ref.read(databaseProvider);
-              await DemoSeed.seedDemoData(db);
+              await DemoSeed.seedDemoData(db, includeHistory: true);
               await _reconcileQuietly();
               if (context.mounted) {
                 ScaffoldMessenger.of(context)

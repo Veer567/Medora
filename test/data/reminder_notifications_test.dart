@@ -38,6 +38,7 @@ Person _person({int id = 1, String name = 'Me'}) {
     id: id,
     name: name,
     isOwner: id == 1,
+    followUpSlotMask: 0,
     createdAt: DateTime(2026, 1, 1),
   );
 }

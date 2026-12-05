@@ -23,6 +23,7 @@ import '../../../data/repositories/settings_repository.dart';
 import '../../../data/repositories/slot_calculator.dart';
 import '../../medicines/presentation/widgets/add_edit_medicine_sheet.dart';
 import '../../medicines/presentation/widgets/refill_sheet.dart';
+import '../../insights/presentation/widgets/day_detail_sheet.dart';
 import '../../people/presentation/people_sheets.dart';
 import '../../reminders/presentation/widgets/preview_reminder_banner.dart';
 import '../../settings/presentation/widgets/backup_restore_sheets.dart';
@@ -395,11 +396,24 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                   selected: viewMode,
                   onSelectMode: (TodayViewMode mode) =>
                       ref.read(todayViewModeProvider.notifier).select(mode),
-                  onYesterday: () => showComingSoon(
-                    context,
-                    title: 'Yesterday\'s history',
-                    phaseNote: 'Arrives in Phase 7 (Insights & history)',
-                  ),
+                  onYesterday: () {
+                    final DateTime todayLogical = SlotCalculator.logicalDateOf(
+                      now,
+                      dayStartMinutes: dayStartMinutes,
+                    );
+                    final DateTime yesterday = DateTime(
+                      todayLogical.year,
+                      todayLogical.month,
+                      todayLogical.day - 1,
+                    );
+                    showDayDetailSheet(
+                      context,
+                      personId: personId,
+                      logicalDate: yesterday,
+                      now: now,
+                      settings: settings,
+                    );
+                  },
                 ),
                 if (isWeek) ...<Widget>[
                   WeekTrayView(

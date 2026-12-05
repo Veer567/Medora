@@ -48,6 +48,17 @@ class DoseRepository {
         .watch();
   }
 
+  /// Watches all [DoseEvent] history rows for [personId] sorted by planned
+  /// instant ascending (used by Insights 14-day grid & 30-day PDF report).
+  Stream<List<DoseEvent>> watchAllDosesForPerson(int personId) {
+    return (_db.select(_db.doseEvents)
+          ..where(($DoseEventsTable t) => t.personId.equals(personId))
+          ..orderBy(<OrderingTerm Function($DoseEventsTable)>[
+            ($DoseEventsTable t) => OrderingTerm.asc(t.plannedAt),
+          ]))
+        .watch();
+  }
+
   Future<List<DoseEvent>> getDosesForLogicalDate({
     required int personId,
     required String logicalDateKey,

@@ -9,7 +9,7 @@ void main() {
       () async {
         final db = AppDatabase.forTesting(NativeDatabase.memory());
 
-        expect(db.schemaVersion, 3);
+        expect(db.schemaVersion, 4);
 
         // Verify tables and initial seeds created by onCreate
         final persons = await db.select(db.persons).get();
@@ -18,6 +18,7 @@ void main() {
         expect(persons.first.isOwner, true);
         expect(persons.first.filledUntilDate, isNull);
         expect(persons.first.weekRefillReminderAt, isNull);
+        expect(persons.first.followUpSlotMask, 0);
 
         final settings = await db.select(db.userSettings).get();
         expect(settings.length, 1);
@@ -93,6 +94,7 @@ void main() {
         final upgradedPersons = await db.select(db.persons).get();
         expect(upgradedPersons.single.filledUntilDate, isNull);
         expect(upgradedPersons.single.weekRefillReminderAt, isNull);
+        expect(upgradedPersons.single.followUpSlotMask, 0);
         await db.close();
       },
     );

@@ -148,6 +148,7 @@ class BackupService {
               'weekRefillReminderAt': p.weekRefillReminderAt
                   ?.toUtc()
                   .toIso8601String(),
+              'followUpSlotMask': p.followUpSlotMask,
             },
           )
           .toList(),
@@ -375,6 +376,7 @@ class BackupService {
                 isOwner: Value<bool>(p.isOwner),
                 filledUntilDate: Value<String?>(p.filledUntilDate),
                 weekRefillReminderAt: Value<DateTime?>(p.weekRefillReminderAt),
+                followUpSlotMask: Value<int>(p.followUpSlotMask),
               ),
             );
         personIdMap[p.id] = newId;
@@ -558,6 +560,7 @@ class BackupService {
               ? item['filledUntilDate'] as String
               : null,
           weekRefillReminderAt: _asDateTime(item['weekRefillReminderAt']),
+          followUpSlotMask: (_asInt(item['followUpSlotMask']) ?? 0).clamp(0, 7),
         ),
       );
     }
@@ -574,6 +577,7 @@ class BackupService {
         isOwner: true,
         filledUntilDate: first.filledUntilDate,
         weekRefillReminderAt: first.weekRefillReminderAt,
+        followUpSlotMask: first.followUpSlotMask,
       );
     }
 
@@ -833,6 +837,7 @@ class _BackupPerson {
     required this.isOwner,
     this.filledUntilDate,
     this.weekRefillReminderAt,
+    this.followUpSlotMask = 0,
   });
 
   final int id;
@@ -841,6 +846,7 @@ class _BackupPerson {
   final bool isOwner;
   final String? filledUntilDate;
   final DateTime? weekRefillReminderAt;
+  final int followUpSlotMask;
 }
 
 class _BackupMedicine {
