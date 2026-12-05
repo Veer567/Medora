@@ -68,6 +68,8 @@
 	</array>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Unlock MediRem with Face ID or your device passcode.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>MediRem uses your approximate location only when you look up nearby pharmacies to refill your medicine.</string>
 	<key>LSApplicationQueriesSchemes</key>
 	<array>
 		<string>mailto</string>

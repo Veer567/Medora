@@ -21,7 +21,9 @@ import '../../people/presentation/people_sheets.dart';
 import '../../today/application/today_providers.dart';
 import '../../today/application/today_view_model.dart';
 import '../../today/presentation/widgets/people_row.dart';
+import '../data/indian_medicine_catalog.dart';
 import 'widgets/add_edit_medicine_sheet.dart';
+import 'widgets/medicine_info_sheet.dart';
 import 'widgets/refill_sheet.dart';
 
 /// Medicines list tab (MEDIREM_SPEC.md §3.3, §3.14, §3.23).
@@ -52,6 +54,9 @@ class _MedicinesScreenState extends ConsumerState<MedicinesScreen> {
     final bool sys24 = MediaQuery.alwaysUse24HourFormatOf(context);
     final int dayStartMinutes =
         settings?.dayStartMinutes ?? SlotCalculator.defaultDayStartMinutes;
+    final List<IndianMedicineEntry> catalogEntries =
+        ref.watch(indianMedicineListProvider).value ??
+        const <IndianMedicineEntry>[];
 
     if (meds == null) {
       return Scaffold(
@@ -118,7 +123,36 @@ class _MedicinesScreenState extends ConsumerState<MedicinesScreen> {
                           ],
                         ),
                       ),
-                      const SizedBox(width: 12),
+                      const SizedBox(width: 8),
+                      Semantics(
+                        button: true,
+                        label: 'Medicine info guide',
+                        child: InkWell(
+                          onTap: () => showMedicineInfoSheet(context),
+                          borderRadius: BorderRadius.circular(
+                            tokens.radiusButton,
+                          ),
+                          child: Container(
+                            width: 44,
+                            height: 44,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: tokens.card,
+                              border: Border.all(
+                                color: tokens.line,
+                                width: tokens.borderWidth,
+                              ),
+                            ),
+                            child: AppIcon(
+                              AppIconType.doc,
+                              size: 18,
+                              color: tokens.ink,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
                       Semantics(
                         button: true,
                         label: 'Add a medicine',
@@ -201,6 +235,7 @@ class _MedicinesScreenState extends ConsumerState<MedicinesScreen> {
                                     .where((Schedule s) => s.medicineId == m.id)
                                     .toList(growable: false),
                                 settings: settings,
+                                catalogEntries: catalogEntries,
                                 defaultWarnDays: defaultWarnDays,
                                 now: now,
                                 dayStartMinutes: dayStartMinutes,
@@ -304,6 +339,7 @@ class _MedicinesScreenState extends ConsumerState<MedicinesScreen> {
     required Medicine medicine,
     required List<Schedule> schedules,
     required UserSetting? settings,
+    required List<IndianMedicineEntry> catalogEntries,
     required int defaultWarnDays,
     required DateTime now,
     required int dayStartMinutes,
@@ -444,28 +480,11 @@ class _MedicinesScreenState extends ConsumerState<MedicinesScreen> {
                 const SizedBox(height: 12),
                 Divider(height: 1, color: tokens.line),
                 const SizedBox(height: 12),
-                Text.rich(
-                  TextSpan(
-                    style: AppTypography.small(tokens),
-                    children: <InlineSpan>[
-                      TextSpan(
-                        text: 'Generic: ',
-                        style: AppTypography.smallBold(tokens),
-                      ),
-                      TextSpan(
-                        text: medicine.genericName.isNotEmpty
-                            ? medicine.genericName
-                            : medicine.name,
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  medicine.instructions.isNotEmpty
-                      ? medicine.instructions
-                      : 'Scheduled reminder — check label or ask your pharmacist if unsure.',
-                  style: AppTypography.small(tokens),
+                ..._buildExpandedDetails(
+                  context,
+                  tokens: tokens,
+                  medicine: medicine,
+                  catalogEntries: catalogEntries,
                 ),
                 if ((isLow || medicine.stockCount <= 0) &&
                     medicine.status == 'active') ...<Widget>[
@@ -543,6 +562,73 @@ class _MedicinesScreenState extends ConsumerState<MedicinesScreen> {
         ),
       ),
     );
+  }
+
+  List<Widget> _buildExpandedDetails(
+    BuildContext context, {
+    required MediRemThemeTokens tokens,
+    required Medicine medicine,
+    required List<IndianMedicineEntry> catalogEntries,
+  }) {
+    final IndianMedicineEntry? match = IndianMedicineCatalog.matchFromEntries(
+      catalogEntries,
+      medicine.name,
+      genericFallback: medicine.genericName,
+    );
+    final String displayGeneric =
+        (medicine.genericName.isNotEmpty &&
+            medicine.genericName.toLowerCase() != medicine.name.toLowerCase())
+        ? medicine.genericName
+        : (match?.genericName ?? medicine.name);
+    final String summary = match != null
+        ? match.summary
+        : (medicine.instructions.isNotEmpty
+              ? medicine.instructions
+              : 'Scheduled reminder — check label or ask your pharmacist if unsure.');
+
+    return <Widget>[
+      Text.rich(
+        TextSpan(
+          style: AppTypography.small(tokens),
+          children: <InlineSpan>[
+            TextSpan(text: 'Generic: ', style: AppTypography.smallBold(tokens)),
+            TextSpan(text: displayGeneric),
+          ],
+        ),
+      ),
+      const SizedBox(height: 4),
+      Text(summary, style: AppTypography.small(tokens)),
+      if (match != null && medicine.instructions.isNotEmpty) ...<Widget>[
+        const SizedBox(height: 4),
+        Text(
+          'Your note: ${medicine.instructions}',
+          style: AppTypography.small(tokens),
+        ),
+      ],
+      const SizedBox(height: 6),
+      Wrap(
+        spacing: 8,
+        runSpacing: 6,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: <Widget>[
+          const StatusTag(IndianMedicineEntry.informationalTag),
+          InkWell(
+            onTap: () =>
+                showMedicineInfoSheet(context, initialQuery: medicine.name),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Text(
+                'Look up in offline guide',
+                style: AppTypography.smallBold(tokens).copyWith(
+                  color: tokens.mute,
+                  decoration: TextDecoration.underline,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    ];
   }
 
   String _scheduleSummary(Medicine medicine, List<Schedule> schedules) {

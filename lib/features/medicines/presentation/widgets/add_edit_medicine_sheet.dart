@@ -16,6 +16,7 @@ import '../../../../data/repositories/medicine_repository.dart';
 import '../../../../data/repositories/slot_calculator.dart';
 import '../../../today/application/today_providers.dart';
 import '../../../today/application/today_view_model.dart';
+import '../../data/indian_medicine_catalog.dart';
 
 const List<String> kMedicineUnits = <String>[
   'tablet',
@@ -125,6 +126,7 @@ class _AddEditMedicineSheetState extends State<_AddEditMedicineSheet> {
 
   String? _validationError;
   Medicine? _duplicateMatch;
+  IndianMedicineEntry? _catalogMatch;
   bool _saving = false;
 
   @override
@@ -181,16 +183,61 @@ class _AddEditMedicineSheetState extends State<_AddEditMedicineSheet> {
   }
 
   Future<void> _onNameChanged() async {
-    final Medicine? match = await widget.ref
+    final IndianMedicineCatalog catalog = widget.ref.read(
+      indianMedicineCatalogProvider,
+    );
+    final List<IndianMedicineEntry>? cached = catalog.cachedEntries;
+    IndianMedicineEntry? info = cached != null
+        ? IndianMedicineCatalog.matchFromEntries(
+            cached,
+            _nameCtrl.text,
+            genericFallback: _genericCtrl.text,
+          )
+        : null;
+
+    final String effectiveGeneric = _genericCtrl.text.trim().isNotEmpty
+        ? _genericCtrl.text.trim()
+        : (info?.genericName ?? '');
+    final Medicine? directMatch = await widget.ref
         .read(medicineRepositoryProvider)
         .findDuplicateActive(
           widget.personId,
           name: _nameCtrl.text,
-          genericName: _genericCtrl.text,
+          genericName: effectiveGeneric,
           excludeId: widget.editing?.id,
         );
     if (mounted) {
-      setState(() => _duplicateMatch = match);
+      setState(() {
+        _catalogMatch = info;
+        _duplicateMatch = directMatch;
+      });
+    }
+
+    if (cached == null) {
+      try {
+        info = await catalog.lookupBestMatch(
+          _nameCtrl.text,
+          genericFallback: _genericCtrl.text,
+        );
+        if (info != null) {
+          final Medicine? catalogDup = await widget.ref
+              .read(medicineRepositoryProvider)
+              .findDuplicateActive(
+                widget.personId,
+                name: _nameCtrl.text,
+                genericName: _genericCtrl.text.trim().isNotEmpty
+                    ? _genericCtrl.text.trim()
+                    : info.genericName,
+                excludeId: widget.editing?.id,
+              );
+          if (mounted) {
+            setState(() {
+              _catalogMatch = info;
+              _duplicateMatch = directMatch ?? catalogDup;
+            });
+          }
+        }
+      } catch (_) {}
     }
   }
 
@@ -265,7 +312,9 @@ class _AddEditMedicineSheetState extends State<_AddEditMedicineSheet> {
             personId: widget.personId,
             name: name,
             strength: strength,
-            genericName: generic.isEmpty ? name : generic,
+            genericName: generic.isEmpty
+                ? (_catalogMatch?.genericName ?? name)
+                : generic,
             colorHex: _colorHex,
             shape: _shape.name,
             doseAmount: _doseAmount,
@@ -305,6 +354,16 @@ class _AddEditMedicineSheetState extends State<_AddEditMedicineSheet> {
       now.day + _courseDays - 1,
     );
     final List<String> defaults = _slotDefaults;
+    final List<IndianMedicineEntry> catalogEntries =
+        widget.ref.watch(indianMedicineListProvider).value ??
+        const <IndianMedicineEntry>[];
+    final IndianMedicineEntry? liveMatch =
+        _catalogMatch ??
+        IndianMedicineCatalog.matchFromEntries(
+          catalogEntries,
+          _nameCtrl.text,
+          genericFallback: _genericCtrl.text,
+        );
 
     return SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(
@@ -379,6 +438,24 @@ class _AddEditMedicineSheetState extends State<_AddEditMedicineSheet> {
               label: 'Medicine name',
             ),
           ),
+          if (liveMatch != null) ...<Widget>[
+            const SizedBox(height: 6),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: tokens.card,
+                borderRadius: BorderRadius.circular(tokens.radiusCompartment),
+                border: Border.all(
+                  color: tokens.line,
+                  width: tokens.borderWidth,
+                ),
+              ),
+              child: Text(
+                'Offline guide · ${liveMatch.genericName}: ${liveMatch.summary} (${IndianMedicineEntry.informationalTag}.)',
+                style: AppTypography.small(tokens),
+              ),
+            ),
+          ],
           if (_duplicateMatch != null) ...<Widget>[
             const SizedBox(height: 6),
             Container(

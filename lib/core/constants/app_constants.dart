@@ -15,4 +15,11 @@ class AppConstants {
     'MEDIREM_SUPPORT_EMAIL',
     defaultValue: 'support@medirem.example',
   );
+
+  /// Restricted Google Places API key injected at build time via
+  /// `--dart-define=GOOGLE_PLACES_API_KEY=...` (Phase 8 / Spec §3.7).
+  /// Empty by default so zero secrets exist in the repository.
+  static const String googlePlacesApiKey = String.fromEnvironment(
+    'GOOGLE_PLACES_API_KEY',
+  );
 }

@@ -138,10 +138,7 @@ void main() {
 
         expect(find.text('Refill Amlodipine'), findsOneWidget);
         expect(find.text('Shree Medical'), findsOneWidget);
-        expect(
-          find.text('NEARBY · SAMPLE RESULTS (LIVE IN PHASE 8)'),
-          findsOneWidget,
-        );
+        expect(find.text('NEARBY'), findsOneWidget);
 
         await tester.tap(find.text('I refilled'));
         await tester.pumpAndSettle();
