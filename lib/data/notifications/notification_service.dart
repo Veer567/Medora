@@ -396,6 +396,25 @@ BuiltNotificationContent buildRefillNotificationContent({
   );
 }
 
+BuiltNotificationContent buildWeekRefillNotificationContent({
+  required Person person,
+  required bool multiPerson,
+  required bool lockScreenPrivacy,
+  required bool hideNamesInText,
+}) {
+  if (lockScreenPrivacy && hideNamesInText) {
+    return const BuiltNotificationContent(
+      title: 'MediRem',
+      body: 'Time to refill your weekly tray',
+    );
+  }
+  final String prefix = multiPerson ? '${person.name}: ' : '';
+  return BuiltNotificationContent(
+    title: '${prefix}Refill your weekly tray',
+    body: 'Saturday evening · fill your tray for next week.',
+  );
+}
+
 List<AndroidNotificationAction> _androidDoseActions({
   required bool isMultiMedicine,
 }) {
@@ -931,6 +950,13 @@ class NotificationService {
       });
     }
 
+    final List<WeekRefillTarget> weekRefills = <WeekRefillTarget>[
+      for (final Person p in persons)
+        if (p.weekRefillReminderAt != null &&
+            p.weekRefillReminderAt!.isAfter(current))
+          WeekRefillTarget(personId: p.id, fireAt: p.weekRefillReminderAt!),
+    ];
+
     final List<ScheduledNotificationTarget> targets = _planner
         .selectUnifiedTargets(
           doses: allDoses,
@@ -938,6 +964,7 @@ class NotificationService {
           repeatCount: settings.repeatCount,
           repeatIntervalMinutes: settings.repeatIntervalMinutes,
           refillGroups: refillEval.groups,
+          weekRefills: weekRefills,
         );
 
     final List<PendingNotificationRequest> pending = await _plugin
@@ -967,7 +994,55 @@ class NotificationService {
       if (person == null) {
         continue;
       }
-      if (t.kind == NotificationTargetKind.refill && t.refillGroup != null) {
+      if (t.kind == NotificationTargetKind.weekRefill && t.weekRefill != null) {
+        final WeekRefillTarget weekTarget = t.weekRefill!;
+        final BuiltNotificationContent content =
+            buildWeekRefillNotificationContent(
+              person: person,
+              multiPerson: multi,
+              lockScreenPrivacy: settings.lockScreenPrivacy,
+              hideNamesInText: hideNamesInText,
+            );
+        await _plugin.zonedSchedule(
+          id: weekTarget.notificationId,
+          title: content.title,
+          body: content.body,
+          scheduledDate: tz.TZDateTime.from(weekTarget.fireAt, tz.local),
+          notificationDetails: NotificationDetails(
+            android: AndroidNotificationDetails(
+              refillChannelId(
+                personId: person.id,
+                sound: settings.reminderSound,
+                vibrate: settings.vibrateEnabled,
+              ),
+              'Refill alerts — ${person.name}',
+              channelDescription: 'Low-stock & weekly tray refill reminders',
+              importance: Importance.defaultImportance,
+              priority: Priority.defaultPriority,
+              category: AndroidNotificationCategory.reminder,
+              visibility: settings.lockScreenPrivacy
+                  ? NotificationVisibility.private
+                  : NotificationVisibility.public,
+              playSound: settings.soundEnabled,
+              sound: settings.soundEnabled
+                  ? RawResourceAndroidNotificationSound(
+                      soundResourceName(settings.reminderSound),
+                    )
+                  : null,
+              enableVibration: settings.vibrateEnabled,
+            ),
+            iOS: DarwinNotificationDetails(
+              presentSound: settings.soundEnabled,
+              sound: settings.soundEnabled
+                  ? '${soundResourceName(settings.reminderSound)}.wav'
+                  : null,
+            ),
+          ),
+          androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+          payload: weekTarget.payload,
+        );
+      } else if (t.kind == NotificationTargetKind.refill &&
+          t.refillGroup != null) {
         final RefillNotificationGroup refill = t.refillGroup!;
         final BuiltNotificationContent content = buildRefillNotificationContent(
           group: refill,

@@ -2,12 +2,20 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/medirem_theme_tokens.dart';
+import '../../../week/application/week_providers.dart';
 
-/// Day | Week | Yesterday segmented control (spec §3.1 & §3.21).
-/// Week arrives in Phase 6; Yesterday day detail arrives in Phase 7.
+/// Day | Week | Yesterday segmented control (spec §3.1, §3.2 & §3.21).
+/// Yesterday day detail arrives in Phase 7.
 class DayWeekSegment extends StatelessWidget {
-  const DayWeekSegment({super.key, this.onYesterday});
+  const DayWeekSegment({
+    super.key,
+    this.selected = TodayViewMode.day,
+    this.onSelectMode,
+    this.onYesterday,
+  });
 
+  final TodayViewMode selected;
+  final ValueChanged<TodayViewMode>? onSelectMode;
   final VoidCallback? onYesterday;
 
   @override
@@ -22,52 +30,19 @@ class DayWeekSegment extends StatelessWidget {
       ),
       child: Row(
         children: <Widget>[
-          Expanded(
-            child: Semantics(
-              button: true,
-              selected: true,
-              label: 'Day view',
-              child: Container(
-                constraints: const BoxConstraints(minHeight: 44),
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: tokens.ink,
-                  borderRadius: BorderRadius.circular(99),
-                ),
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    'Day',
-                    style: AppTypography.bodyBold(
-                      tokens,
-                    ).copyWith(color: tokens.on),
-                  ),
-                ),
-              ),
-            ),
+          _modeButton(
+            context,
+            label: 'Day',
+            semanticsLabel: 'Day view',
+            isSelected: selected == TodayViewMode.day,
+            onTap: () => onSelectMode?.call(TodayViewMode.day),
           ),
-          Expanded(
-            // Week view arrives in Phase 6; shown disabled for now.
-            child: Semantics(
-              button: true,
-              enabled: false,
-              label: 'Week view, arrives in a later phase',
-              child: Container(
-                constraints: const BoxConstraints(minHeight: 44),
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                alignment: Alignment.center,
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    'Week',
-                    style: AppTypography.bodyBold(
-                      tokens,
-                    ).copyWith(color: tokens.mute.withValues(alpha: 0.5)),
-                  ),
-                ),
-              ),
-            ),
+          _modeButton(
+            context,
+            label: 'Week',
+            semanticsLabel: 'Week view',
+            isSelected: selected == TodayViewMode.week,
+            onTap: () => onSelectMode?.call(TodayViewMode.week),
           ),
           Expanded(
             child: Semantics(
@@ -94,6 +69,47 @@ class DayWeekSegment extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _modeButton(
+    BuildContext context, {
+    required String label,
+    required String semanticsLabel,
+    required bool isSelected,
+    required VoidCallback onTap,
+  }) {
+    final tokens = context.tokens;
+    return Expanded(
+      child: Semantics(
+        button: true,
+        selected: isSelected,
+        label: semanticsLabel,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(99),
+          onTap: onTap,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 44),
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            alignment: Alignment.center,
+            decoration: isSelected
+                ? BoxDecoration(
+                    color: tokens.ink,
+                    borderRadius: BorderRadius.circular(99),
+                  )
+                : null,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                label,
+                style: AppTypography.bodyBold(
+                  tokens,
+                ).copyWith(color: isSelected ? tokens.on : tokens.mute),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

@@ -125,6 +125,16 @@ class TimeFormatter {
     return _safeDateFormat('EEEE, d MMMM', locale).format(dt);
   }
 
+  /// Formats day + full month in the active locale (e.g. `"23 November"`).
+  static String formatMonthDay(DateTime dt, {String? locale}) {
+    return _safeDateFormat('d MMMM', locale).format(dt);
+  }
+
+  /// Formats short 3-letter weekday in the active locale (e.g. `"Mon"`).
+  static String formatWeekdayShort(DateTime dt, {String? locale}) {
+    return _safeDateFormat('EEE', locale).format(dt);
+  }
+
   /// Formats a short date in the active locale (e.g. `"23 Nov"`).
   static String formatShortDate(DateTime dt, {String? locale}) {
     return _safeDateFormat('d MMM', locale).format(dt);

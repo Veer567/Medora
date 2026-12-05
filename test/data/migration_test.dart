@@ -9,13 +9,15 @@ void main() {
       () async {
         final db = AppDatabase.forTesting(NativeDatabase.memory());
 
-        expect(db.schemaVersion, 2);
+        expect(db.schemaVersion, 3);
 
         // Verify tables and initial seeds created by onCreate
         final persons = await db.select(db.persons).get();
         expect(persons.length, 1);
         expect(persons.first.name, 'Me');
         expect(persons.first.isOwner, true);
+        expect(persons.first.filledUntilDate, isNull);
+        expect(persons.first.weekRefillReminderAt, isNull);
 
         final settings = await db.select(db.userSettings).get();
         expect(settings.length, 1);
@@ -88,6 +90,9 @@ void main() {
         expect(settings.ownerName, 'Sam');
         expect(settings.appLockDelaySeconds, 0);
         expect(settings.onboardingCompleted, false);
+        final upgradedPersons = await db.select(db.persons).get();
+        expect(upgradedPersons.single.filledUntilDate, isNull);
+        expect(upgradedPersons.single.weekRefillReminderAt, isNull);
         await db.close();
       },
     );

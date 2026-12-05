@@ -77,8 +77,10 @@ class TodayHeader extends StatelessWidget {
           Text(dateLabel, style: AppTypography.small(tokens)),
           const SizedBox(height: 2),
           Text(title, style: AppTypography.title(tokens)),
-          const SizedBox(height: 4),
-          Text(subtitle, style: AppTypography.body(tokens)),
+          if (subtitle.isNotEmpty) ...<Widget>[
+            const SizedBox(height: 4),
+            Text(subtitle, style: AppTypography.body(tokens)),
+          ],
         ],
       ),
     );

@@ -27,6 +27,9 @@ import '../../people/presentation/people_sheets.dart';
 import '../../reminders/presentation/widgets/preview_reminder_banner.dart';
 import '../../settings/presentation/widgets/backup_restore_sheets.dart';
 import '../../shell/presentation/widgets/coming_soon.dart';
+import '../../week/application/week_providers.dart';
+import '../../week/application/week_view_model.dart';
+import '../../week/presentation/widgets/week_tray_view.dart';
 import '../application/today_providers.dart';
 import '../application/today_view_model.dart';
 import 'widgets/day_week_segment.dart';
@@ -267,7 +270,10 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
     }
 
     final TodayView? view = ref.watch(todayViewProvider);
+    final TodayViewMode viewMode = ref.watch(todayViewModeProvider);
+    final WeekViewVm? weekView = ref.watch(weekViewProvider);
     final bool reducedMotion = ref.watch(reducedMotionProvider);
+    final bool soundEnabled = ref.watch(soundEnabledProvider);
     final bool simpleMode = ref.watch(simpleModeProvider);
     final TimeFormatPreference timeFormat = ref.watch(
       timeFormatPreferenceProvider,
@@ -288,7 +294,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
     final int dayStartMinutes =
         settings?.dayStartMinutes ?? SlotCalculator.defaultDayStartMinutes;
 
-    if (view == null) {
+    if (view == null || (viewMode == TodayViewMode.week && weekView == null)) {
       return Scaffold(
         backgroundColor: tokens.bg,
         body: const Center(child: CircularProgressIndicator()),
@@ -309,12 +315,21 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
     final String personSuffix = (persons.length > 1 && person != null)
         ? ' (${person.name})'
         : '';
-    final String title = isOwner
-        ? '${partOfDayGreeting(now, dayStartMinutes: dayStartMinutes)}, $ownerName'
-        : '${person?.name ?? ''}\'s tray';
+
+    final bool isWeek = viewMode == TodayViewMode.week;
+    final String dateLabel = isWeek
+        ? weekView!.weekSubtitle
+        : TimeFormatter.formatLongDate(now);
+    final String title = isWeek
+        ? (isOwner ? "This week's tray" : "${person?.name ?? ''}'s week tray")
+        : (isOwner
+              ? '${partOfDayGreeting(now, dayStartMinutes: dayStartMinutes)}, $ownerName'
+              : '${person?.name ?? ''}\'s tray');
 
     final String subtitle;
-    if (view.pillsLeft > 0) {
+    if (isWeek) {
+      subtitle = '';
+    } else if (view.pillsLeft > 0) {
       subtitle =
           '${view.pillsLeft} ${view.pillsLeft == 1 ? 'pill' : 'pills'} left in today\'s tray'
           '${view.missedCount > 0 ? ' · ${view.missedCount} missed' : ''}';
@@ -351,7 +366,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
               padding: const EdgeInsets.only(bottom: 24),
               children: <Widget>[
                 TodayHeader(
-                  dateLabel: TimeFormatter.formatLongDate(now),
+                  dateLabel: dateLabel,
                   title: title,
                   subtitle: subtitle,
                   simpleModeOn: simpleMode,
@@ -367,8 +382,8 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                 PeopleRow(
                   onAddPerson: () => showAddOrRenamePersonSheet(context, ref),
                 ),
-                if (showBackupNudge) _backupNudgeCard(context, now),
-                if (lowMeds.isNotEmpty)
+                if (!isWeek && showBackupNudge) _backupNudgeCard(context, now),
+                if (!isWeek && lowMeds.isNotEmpty)
                   _lowStockCard(
                     context,
                     entries: lowMeds,
@@ -377,134 +392,166 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                     now: now,
                   ),
                 DayWeekSegment(
+                  selected: viewMode,
+                  onSelectMode: (TodayViewMode mode) =>
+                      ref.read(todayViewModeProvider.notifier).select(mode),
                   onYesterday: () => showComingSoon(
                     context,
                     title: 'Yesterday\'s history',
                     phaseNote: 'Arrives in Phase 7 (Insights & history)',
                   ),
                 ),
-                MedicationTray(
-                  view: view,
-                  selectedSlot: _selectedSlot,
-                  reducedMotion: reducedMotion,
-                  timeFormat: timeFormat,
-                  onSelect: (int i) => setState(() => _selectedSlot = i),
-                  onSlotBecameDone: _onSlotBecameDone,
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
-                  child: Row(
-                    children: <Widget>[
-                      Text(
-                        selected.name,
-                        style: AppTypography.serifHeader(tokens),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          'Tap a compartment to look inside',
-                          textAlign: TextAlign.right,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppTypography.small(tokens),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  child: Column(
-                    children: <Widget>[
-                      for (final DoseGroupVm group
-                          in selected.groups) ...<Widget>[
-                        if (group.isMulti)
-                          _DoseGroupHeader(
-                            group: group,
-                            timeFormat: timeFormat,
-                            systemUses24Hour: systemUses24Hour,
-                            onTakeAll: () => _takeGroup(
-                              group.pendingDoses
-                                  .map((DoseVm d) => d.id)
-                                  .toList(growable: false),
-                              personSuffix: personSuffix,
-                            ),
-                            onTookAll: () => _tookGroupEarlier(
-                              group,
-                              dayStartMinutes: dayStartMinutes,
-                              timeFormat: timeFormat,
+                if (isWeek) ...<Widget>[
+                  WeekTrayView(
+                    view: weekView!,
+                    reducedMotion: reducedMotion,
+                    soundEnabled: soundEnabled,
+                    soundService: ref.read(soundServiceProvider),
+                    timeFormat: timeFormat,
+                    systemUses24Hour: systemUses24Hour,
+                    onRefillTray: () async {
+                      await ref
+                          .read(weekTrayServiceProvider)
+                          .refillTray(personId: personId, now: now);
+                      if (!context.mounted) return;
+                      ScaffoldMessenger.of(context)
+                        ..clearSnackBars()
+                        ..showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              'Tray filled for 6 days · refill reminder set for Saturday$personSuffix',
                             ),
                           ),
-                        if (group.hasConflictingInstructions &&
-                            group.unresolvedDoses.isNotEmpty)
-                          Container(
-                            width: double.infinity,
-                            margin: const EdgeInsets.only(top: 8),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 8,
-                            ),
-                            decoration: BoxDecoration(
-                              color: tokens.card,
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(
-                                color: tokens.line,
-                                width: tokens.borderWidth,
+                        );
+                    },
+                    onClearTrayDebug: () => ref
+                        .read(weekTrayServiceProvider)
+                        .clearTrayFill(personId: personId, now: now),
+                  ),
+                ] else ...<Widget>[
+                  MedicationTray(
+                    view: view,
+                    selectedSlot: _selectedSlot,
+                    reducedMotion: reducedMotion,
+                    timeFormat: timeFormat,
+                    onSelect: (int i) => setState(() => _selectedSlot = i),
+                    onSlotBecameDone: _onSlotBecameDone,
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
+                    child: Row(
+                      children: <Widget>[
+                        Text(
+                          selected.name,
+                          style: AppTypography.serifHeader(tokens),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            'Tap a compartment to look inside',
+                            textAlign: TextAlign.right,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTypography.small(tokens),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    child: Column(
+                      children: <Widget>[
+                        for (final DoseGroupVm group
+                            in selected.groups) ...<Widget>[
+                          if (group.isMulti)
+                            _DoseGroupHeader(
+                              group: group,
+                              timeFormat: timeFormat,
+                              systemUses24Hour: systemUses24Hour,
+                              onTakeAll: () => _takeGroup(
+                                group.pendingDoses
+                                    .map((DoseVm d) => d.id)
+                                    .toList(growable: false),
+                                personSuffix: personSuffix,
+                              ),
+                              onTookAll: () => _tookGroupEarlier(
+                                group,
+                                dayStartMinutes: dayStartMinutes,
+                                timeFormat: timeFormat,
                               ),
                             ),
-                            child: Text(
-                              'These have different instructions. Check each one.',
-                              style: AppTypography.small(tokens),
+                          if (group.hasConflictingInstructions &&
+                              group.unresolvedDoses.isNotEmpty)
+                            Container(
+                              width: double.infinity,
+                              margin: const EdgeInsets.only(top: 8),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 8,
+                              ),
+                              decoration: BoxDecoration(
+                                color: tokens.card,
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: tokens.line,
+                                  width: tokens.borderWidth,
+                                ),
+                              ),
+                              child: Text(
+                                'These have different instructions. Check each one.',
+                                style: AppTypography.small(tokens),
+                              ),
                             ),
-                          ),
-                        for (final DoseVm vm in group.doses)
-                          DoseCard(
-                            vm: vm,
-                            reducedMotion: reducedMotion,
+                          for (final DoseVm vm in group.doses)
+                            DoseCard(
+                              vm: vm,
+                              reducedMotion: reducedMotion,
+                              timeFormat: timeFormat,
+                              falling: _fallingIds.contains(vm.id),
+                              onTake: () =>
+                                  _take(vm.id, personSuffix: personSuffix),
+                              onSnooze: () => _snooze(vm.id),
+                              onSkip: () =>
+                                  _skip(vm.id, personSuffix: personSuffix),
+                              onTakenEarlier: () => _takenEarlier(
+                                vm,
+                                dayStartMinutes: dayStartMinutes,
+                                timeFormat: timeFormat,
+                              ),
+                              onChangeTime: () => _changeTime(
+                                vm,
+                                dayStartMinutes: dayStartMinutes,
+                                timeFormat: timeFormat,
+                              ),
+                            ),
+                        ],
+                        if (!view.hasAnyDoses && activePrnMeds.isEmpty)
+                          _emptyTrayCard(
+                            context,
+                            name: person?.name ?? ownerName,
+                            personId: personId,
+                            settings: settings,
+                            now: now,
+                            dayStartMinutes: dayStartMinutes,
                             timeFormat: timeFormat,
-                            falling: _fallingIds.contains(vm.id),
-                            onTake: () =>
-                                _take(vm.id, personSuffix: personSuffix),
-                            onSnooze: () => _snooze(vm.id),
-                            onSkip: () =>
-                                _skip(vm.id, personSuffix: personSuffix),
-                            onTakenEarlier: () => _takenEarlier(
-                              vm,
-                              dayStartMinutes: dayStartMinutes,
-                              timeFormat: timeFormat,
-                            ),
-                            onChangeTime: () => _changeTime(
-                              vm,
-                              dayStartMinutes: dayStartMinutes,
-                              timeFormat: timeFormat,
-                            ),
+                            systemUses24Hour: systemUses24Hour,
+                          ),
+                        if (activePrnMeds.isNotEmpty)
+                          _asNeededSection(
+                            context,
+                            prnMeds: activePrnMeds,
+                            logs: prnLogs,
+                            now: now,
+                            dayStartMinutes: dayStartMinutes,
+                            timeFormat: timeFormat,
+                            systemUses24Hour: systemUses24Hour,
+                            personSuffix: personSuffix,
                           ),
                       ],
-                      if (!view.hasAnyDoses && activePrnMeds.isEmpty)
-                        _emptyTrayCard(
-                          context,
-                          name: person?.name ?? ownerName,
-                          personId: personId,
-                          settings: settings,
-                          now: now,
-                          dayStartMinutes: dayStartMinutes,
-                          timeFormat: timeFormat,
-                          systemUses24Hour: systemUses24Hour,
-                        ),
-                      if (activePrnMeds.isNotEmpty)
-                        _asNeededSection(
-                          context,
-                          prnMeds: activePrnMeds,
-                          logs: prnLogs,
-                          now: now,
-                          dayStartMinutes: dayStartMinutes,
-                          timeFormat: timeFormat,
-                          systemUses24Hour: systemUses24Hour,
-                          personSuffix: personSuffix,
-                        ),
-                    ],
+                    ),
                   ),
-                ),
+                ],
               ],
             ),
           ),

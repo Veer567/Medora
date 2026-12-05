@@ -144,6 +144,10 @@ class BackupService {
               'name': p.name,
               'avatar': p.avatar,
               'isOwner': p.isOwner,
+              'filledUntilDate': p.filledUntilDate,
+              'weekRefillReminderAt': p.weekRefillReminderAt
+                  ?.toUtc()
+                  .toIso8601String(),
             },
           )
           .toList(),
@@ -369,6 +373,8 @@ class BackupService {
                 name: p.name,
                 avatar: Value<String?>(p.avatar),
                 isOwner: Value<bool>(p.isOwner),
+                filledUntilDate: Value<String?>(p.filledUntilDate),
+                weekRefillReminderAt: Value<DateTime?>(p.weekRefillReminderAt),
               ),
             );
         personIdMap[p.id] = newId;
@@ -548,6 +554,10 @@ class BackupService {
           name: name,
           avatar: _sanitizeText(item['avatar'], maxLen: 16),
           isOwner: isOwner,
+          filledUntilDate: _isDateKey(item['filledUntilDate'])
+              ? item['filledUntilDate'] as String
+              : null,
+          weekRefillReminderAt: _asDateTime(item['weekRefillReminderAt']),
         ),
       );
     }
@@ -562,6 +572,8 @@ class BackupService {
         name: first.name,
         avatar: first.avatar,
         isOwner: true,
+        filledUntilDate: first.filledUntilDate,
+        weekRefillReminderAt: first.weekRefillReminderAt,
       );
     }
 
@@ -803,6 +815,10 @@ class BackupService {
     return null;
   }
 
+  static bool _isDateKey(Object? raw) {
+    return raw is String && RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(raw);
+  }
+
   static DateTime? _asDateTime(Object? raw) {
     if (raw is! String || raw.isEmpty) return null;
     return DateTime.tryParse(raw)?.toLocal();
@@ -815,12 +831,16 @@ class _BackupPerson {
     required this.name,
     required this.avatar,
     required this.isOwner,
+    this.filledUntilDate,
+    this.weekRefillReminderAt,
   });
 
   final int id;
   final String name;
   final String avatar;
   final bool isOwner;
+  final String? filledUntilDate;
+  final DateTime? weekRefillReminderAt;
 }
 
 class _BackupMedicine {

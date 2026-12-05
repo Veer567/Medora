@@ -6,6 +6,13 @@ class Persons extends Table {
   TextColumn get name => text().withLength(min: 1, max: 24)();
   TextColumn get avatar => text().nullable()();
   BoolColumn get isOwner => boolean().withDefault(const Constant(false))();
+
+  /// Phase 6 (Spec 3.2): canonical 'YYYY-MM-DD' logical date through which
+  /// this person's weekly tray has been filled, plus the scheduled Saturday
+  /// evening reminder instant.
+  TextColumn get filledUntilDate => text().nullable()();
+  DateTimeColumn get weekRefillReminderAt => dateTime().nullable()();
+
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
 }
 

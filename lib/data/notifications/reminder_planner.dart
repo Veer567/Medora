@@ -15,7 +15,7 @@ enum ReminderAction {
   refillTomorrow,
 }
 
-enum NotificationTargetKind { doseGroup, doseRepeat, refill }
+enum NotificationTargetKind { doseGroup, doseRepeat, refill, weekRefill }
 
 /// Tunables for reminder scheduling.
 class ReminderConfig {
@@ -96,6 +96,25 @@ class DoseGroupTarget {
       'g:$personId:${plannedAt.millisecondsSinceEpoch ~/ 1000}';
 }
 
+/// Scheduled Saturday-evening reminder to refill a person's weekly tray
+/// (MEDIREM_SPEC.md §3.2). Disjoint notification ID range `60_000_000+`.
+class WeekRefillTarget {
+  const WeekRefillTarget({required this.personId, required this.fireAt});
+
+  final int personId;
+  final DateTime fireAt;
+
+  int get notificationId => 60000000 + personId;
+
+  /// Opaque payload carrying only personId and date (`w:<personId>:<YYYY-MM-DD>`).
+  String get payload {
+    final String y = fireAt.year.toString().padLeft(4, '0');
+    final String m = fireAt.month.toString().padLeft(2, '0');
+    final String d = fireAt.day.toString().padLeft(2, '0');
+    return 'w:$personId:$y-$m-$d';
+  }
+}
+
 /// Unified scheduled notification entry competing for the 60-notification budget.
 class ScheduledNotificationTarget {
   const ScheduledNotificationTarget._({
@@ -106,6 +125,7 @@ class ScheduledNotificationTarget {
     required this.payload,
     this.doseGroup,
     this.refillGroup,
+    this.weekRefill,
   });
 
   factory ScheduledNotificationTarget.doseGroup(DoseGroupTarget group) {
@@ -132,6 +152,17 @@ class ScheduledNotificationTarget {
     );
   }
 
+  factory ScheduledNotificationTarget.weekRefill(WeekRefillTarget target) {
+    return ScheduledNotificationTarget._(
+      id: target.notificationId,
+      kind: NotificationTargetKind.weekRefill,
+      personId: target.personId,
+      fireAt: target.fireAt,
+      payload: target.payload,
+      weekRefill: target,
+    );
+  }
+
   final int id;
   final NotificationTargetKind kind;
   final int personId;
@@ -139,6 +170,7 @@ class ScheduledNotificationTarget {
   final String payload;
   final DoseGroupTarget? doseGroup;
   final RefillNotificationGroup? refillGroup;
+  final WeekRefillTarget? weekRefill;
 }
 
 /// The difference between what is scheduled and what should be scheduled.
@@ -321,8 +353,9 @@ class ReminderPlanner {
     return out;
   }
 
-  /// Combines grouped dose targets, repeat targets, and refill alerts into a
-  /// single chronological queue capped at [maxCount] (default 60 for iOS).
+  /// Combines grouped dose targets, repeat targets, refill alerts, and weekly
+  /// tray refill reminders into a single chronological queue capped at
+  /// [maxCount] (default 60 for iOS).
   List<ScheduledNotificationTarget> selectUnifiedTargets({
     required List<DoseEvent> doses,
     required DateTime now,
@@ -330,6 +363,7 @@ class ReminderPlanner {
     int repeatIntervalMinutes = 10,
     List<RefillNotificationGroup> refillGroups =
         const <RefillNotificationGroup>[],
+    List<WeekRefillTarget> weekRefills = const <WeekRefillTarget>[],
     int maxCount = ReminderConfig.maxScheduled,
   }) {
     final List<DoseGroupTarget> doseGroups = buildDoseGroupTargets(
@@ -345,6 +379,9 @@ class ReminderPlanner {
             ScheduledNotificationTarget.doseGroup(g),
           for (final RefillNotificationGroup r in refillGroups)
             if (r.fireAt.isAfter(now)) ScheduledNotificationTarget.refill(r),
+          for (final WeekRefillTarget w in weekRefills)
+            if (w.fireAt.isAfter(now))
+              ScheduledNotificationTarget.weekRefill(w),
         ];
 
     combined.sort((a, b) {
@@ -369,7 +406,8 @@ class ReminderPlanner {
   DateTime? horizonEnd(List<ScheduledNotificationTarget> targets) {
     DateTime? latest;
     for (final ScheduledNotificationTarget t in targets) {
-      if (t.kind == NotificationTargetKind.refill) {
+      if (t.kind == NotificationTargetKind.refill ||
+          t.kind == NotificationTargetKind.weekRefill) {
         continue;
       }
       if (latest == null || t.fireAt.isAfter(latest)) {

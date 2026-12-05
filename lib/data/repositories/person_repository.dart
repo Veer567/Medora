@@ -123,4 +123,33 @@ class PersonRepository {
       )..where(($PersonsTable t) => t.id.equals(id))).go();
     });
   }
+
+  /// Marks [personId]'s weekly tray as filled through [filledUntilDate]
+  /// (`'YYYY-MM-DD'`) and records [weekRefillReminderAt] (Spec §3.2).
+  Future<void> setWeekTrayFilled({
+    required int personId,
+    required String filledUntilDate,
+    required DateTime weekRefillReminderAt,
+  }) async {
+    await (_db.update(
+      _db.persons,
+    )..where(($PersonsTable t) => t.id.equals(personId))).write(
+      PersonsCompanion(
+        filledUntilDate: Value<String?>(filledUntilDate),
+        weekRefillReminderAt: Value<DateTime?>(weekRefillReminderAt),
+      ),
+    );
+  }
+
+  /// Clears [personId]'s weekly tray fill state and Saturday refill reminder.
+  Future<void> clearWeekTrayFill(int personId) async {
+    await (_db.update(
+      _db.persons,
+    )..where(($PersonsTable t) => t.id.equals(personId))).write(
+      const PersonsCompanion(
+        filledUntilDate: Value<String?>(null),
+        weekRefillReminderAt: Value<DateTime?>(null),
+      ),
+    );
+  }
 }

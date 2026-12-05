@@ -58,6 +58,28 @@ class $PersonsTable extends Persons with TableInfo<$PersonsTable, Person> {
     ),
     defaultValue: const Constant(false),
   );
+  static const VerificationMeta _filledUntilDateMeta = const VerificationMeta(
+    'filledUntilDate',
+  );
+  @override
+  late final GeneratedColumn<String> filledUntilDate = GeneratedColumn<String>(
+    'filled_until_date',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _weekRefillReminderAtMeta =
+      const VerificationMeta('weekRefillReminderAt');
+  @override
+  late final GeneratedColumn<DateTime> weekRefillReminderAt =
+      GeneratedColumn<DateTime>(
+        'week_refill_reminder_at',
+        aliasedName,
+        true,
+        type: DriftSqlType.dateTime,
+        requiredDuringInsert: false,
+      );
   static const VerificationMeta _createdAtMeta = const VerificationMeta(
     'createdAt',
   );
@@ -71,7 +93,15 @@ class $PersonsTable extends Persons with TableInfo<$PersonsTable, Person> {
     defaultValue: currentDateAndTime,
   );
   @override
-  List<GeneratedColumn> get $columns => [id, name, avatar, isOwner, createdAt];
+  List<GeneratedColumn> get $columns => [
+    id,
+    name,
+    avatar,
+    isOwner,
+    filledUntilDate,
+    weekRefillReminderAt,
+    createdAt,
+  ];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -107,6 +137,24 @@ class $PersonsTable extends Persons with TableInfo<$PersonsTable, Person> {
         isOwner.isAcceptableOrUnknown(data['is_owner']!, _isOwnerMeta),
       );
     }
+    if (data.containsKey('filled_until_date')) {
+      context.handle(
+        _filledUntilDateMeta,
+        filledUntilDate.isAcceptableOrUnknown(
+          data['filled_until_date']!,
+          _filledUntilDateMeta,
+        ),
+      );
+    }
+    if (data.containsKey('week_refill_reminder_at')) {
+      context.handle(
+        _weekRefillReminderAtMeta,
+        weekRefillReminderAt.isAcceptableOrUnknown(
+          data['week_refill_reminder_at']!,
+          _weekRefillReminderAtMeta,
+        ),
+      );
+    }
     if (data.containsKey('created_at')) {
       context.handle(
         _createdAtMeta,
@@ -138,6 +186,14 @@ class $PersonsTable extends Persons with TableInfo<$PersonsTable, Person> {
         DriftSqlType.bool,
         data['${effectivePrefix}is_owner'],
       )!,
+      filledUntilDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}filled_until_date'],
+      ),
+      weekRefillReminderAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}week_refill_reminder_at'],
+      ),
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
@@ -156,12 +212,20 @@ class Person extends DataClass implements Insertable<Person> {
   final String name;
   final String? avatar;
   final bool isOwner;
+
+  /// Phase 6 (Spec 3.2): canonical 'YYYY-MM-DD' logical date through which
+  /// this person's weekly tray has been filled, plus the scheduled Saturday
+  /// evening reminder instant.
+  final String? filledUntilDate;
+  final DateTime? weekRefillReminderAt;
   final DateTime createdAt;
   const Person({
     required this.id,
     required this.name,
     this.avatar,
     required this.isOwner,
+    this.filledUntilDate,
+    this.weekRefillReminderAt,
     required this.createdAt,
   });
   @override
@@ -173,6 +237,12 @@ class Person extends DataClass implements Insertable<Person> {
       map['avatar'] = Variable<String>(avatar);
     }
     map['is_owner'] = Variable<bool>(isOwner);
+    if (!nullToAbsent || filledUntilDate != null) {
+      map['filled_until_date'] = Variable<String>(filledUntilDate);
+    }
+    if (!nullToAbsent || weekRefillReminderAt != null) {
+      map['week_refill_reminder_at'] = Variable<DateTime>(weekRefillReminderAt);
+    }
     map['created_at'] = Variable<DateTime>(createdAt);
     return map;
   }
@@ -185,6 +255,12 @@ class Person extends DataClass implements Insertable<Person> {
           ? const Value.absent()
           : Value(avatar),
       isOwner: Value(isOwner),
+      filledUntilDate: filledUntilDate == null && nullToAbsent
+          ? const Value.absent()
+          : Value(filledUntilDate),
+      weekRefillReminderAt: weekRefillReminderAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(weekRefillReminderAt),
       createdAt: Value(createdAt),
     );
   }
@@ -199,6 +275,10 @@ class Person extends DataClass implements Insertable<Person> {
       name: serializer.fromJson<String>(json['name']),
       avatar: serializer.fromJson<String?>(json['avatar']),
       isOwner: serializer.fromJson<bool>(json['isOwner']),
+      filledUntilDate: serializer.fromJson<String?>(json['filledUntilDate']),
+      weekRefillReminderAt: serializer.fromJson<DateTime?>(
+        json['weekRefillReminderAt'],
+      ),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
     );
   }
@@ -210,6 +290,10 @@ class Person extends DataClass implements Insertable<Person> {
       'name': serializer.toJson<String>(name),
       'avatar': serializer.toJson<String?>(avatar),
       'isOwner': serializer.toJson<bool>(isOwner),
+      'filledUntilDate': serializer.toJson<String?>(filledUntilDate),
+      'weekRefillReminderAt': serializer.toJson<DateTime?>(
+        weekRefillReminderAt,
+      ),
       'createdAt': serializer.toJson<DateTime>(createdAt),
     };
   }
@@ -219,12 +303,20 @@ class Person extends DataClass implements Insertable<Person> {
     String? name,
     Value<String?> avatar = const Value.absent(),
     bool? isOwner,
+    Value<String?> filledUntilDate = const Value.absent(),
+    Value<DateTime?> weekRefillReminderAt = const Value.absent(),
     DateTime? createdAt,
   }) => Person(
     id: id ?? this.id,
     name: name ?? this.name,
     avatar: avatar.present ? avatar.value : this.avatar,
     isOwner: isOwner ?? this.isOwner,
+    filledUntilDate: filledUntilDate.present
+        ? filledUntilDate.value
+        : this.filledUntilDate,
+    weekRefillReminderAt: weekRefillReminderAt.present
+        ? weekRefillReminderAt.value
+        : this.weekRefillReminderAt,
     createdAt: createdAt ?? this.createdAt,
   );
   Person copyWithCompanion(PersonsCompanion data) {
@@ -233,6 +325,12 @@ class Person extends DataClass implements Insertable<Person> {
       name: data.name.present ? data.name.value : this.name,
       avatar: data.avatar.present ? data.avatar.value : this.avatar,
       isOwner: data.isOwner.present ? data.isOwner.value : this.isOwner,
+      filledUntilDate: data.filledUntilDate.present
+          ? data.filledUntilDate.value
+          : this.filledUntilDate,
+      weekRefillReminderAt: data.weekRefillReminderAt.present
+          ? data.weekRefillReminderAt.value
+          : this.weekRefillReminderAt,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
     );
   }
@@ -244,13 +342,23 @@ class Person extends DataClass implements Insertable<Person> {
           ..write('name: $name, ')
           ..write('avatar: $avatar, ')
           ..write('isOwner: $isOwner, ')
+          ..write('filledUntilDate: $filledUntilDate, ')
+          ..write('weekRefillReminderAt: $weekRefillReminderAt, ')
           ..write('createdAt: $createdAt')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(id, name, avatar, isOwner, createdAt);
+  int get hashCode => Object.hash(
+    id,
+    name,
+    avatar,
+    isOwner,
+    filledUntilDate,
+    weekRefillReminderAt,
+    createdAt,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -259,6 +367,8 @@ class Person extends DataClass implements Insertable<Person> {
           other.name == this.name &&
           other.avatar == this.avatar &&
           other.isOwner == this.isOwner &&
+          other.filledUntilDate == this.filledUntilDate &&
+          other.weekRefillReminderAt == this.weekRefillReminderAt &&
           other.createdAt == this.createdAt);
 }
 
@@ -267,12 +377,16 @@ class PersonsCompanion extends UpdateCompanion<Person> {
   final Value<String> name;
   final Value<String?> avatar;
   final Value<bool> isOwner;
+  final Value<String?> filledUntilDate;
+  final Value<DateTime?> weekRefillReminderAt;
   final Value<DateTime> createdAt;
   const PersonsCompanion({
     this.id = const Value.absent(),
     this.name = const Value.absent(),
     this.avatar = const Value.absent(),
     this.isOwner = const Value.absent(),
+    this.filledUntilDate = const Value.absent(),
+    this.weekRefillReminderAt = const Value.absent(),
     this.createdAt = const Value.absent(),
   });
   PersonsCompanion.insert({
@@ -280,6 +394,8 @@ class PersonsCompanion extends UpdateCompanion<Person> {
     required String name,
     this.avatar = const Value.absent(),
     this.isOwner = const Value.absent(),
+    this.filledUntilDate = const Value.absent(),
+    this.weekRefillReminderAt = const Value.absent(),
     this.createdAt = const Value.absent(),
   }) : name = Value(name);
   static Insertable<Person> custom({
@@ -287,6 +403,8 @@ class PersonsCompanion extends UpdateCompanion<Person> {
     Expression<String>? name,
     Expression<String>? avatar,
     Expression<bool>? isOwner,
+    Expression<String>? filledUntilDate,
+    Expression<DateTime>? weekRefillReminderAt,
     Expression<DateTime>? createdAt,
   }) {
     return RawValuesInsertable({
@@ -294,6 +412,9 @@ class PersonsCompanion extends UpdateCompanion<Person> {
       if (name != null) 'name': name,
       if (avatar != null) 'avatar': avatar,
       if (isOwner != null) 'is_owner': isOwner,
+      if (filledUntilDate != null) 'filled_until_date': filledUntilDate,
+      if (weekRefillReminderAt != null)
+        'week_refill_reminder_at': weekRefillReminderAt,
       if (createdAt != null) 'created_at': createdAt,
     });
   }
@@ -303,6 +424,8 @@ class PersonsCompanion extends UpdateCompanion<Person> {
     Value<String>? name,
     Value<String?>? avatar,
     Value<bool>? isOwner,
+    Value<String?>? filledUntilDate,
+    Value<DateTime?>? weekRefillReminderAt,
     Value<DateTime>? createdAt,
   }) {
     return PersonsCompanion(
@@ -310,6 +433,8 @@ class PersonsCompanion extends UpdateCompanion<Person> {
       name: name ?? this.name,
       avatar: avatar ?? this.avatar,
       isOwner: isOwner ?? this.isOwner,
+      filledUntilDate: filledUntilDate ?? this.filledUntilDate,
+      weekRefillReminderAt: weekRefillReminderAt ?? this.weekRefillReminderAt,
       createdAt: createdAt ?? this.createdAt,
     );
   }
@@ -329,6 +454,14 @@ class PersonsCompanion extends UpdateCompanion<Person> {
     if (isOwner.present) {
       map['is_owner'] = Variable<bool>(isOwner.value);
     }
+    if (filledUntilDate.present) {
+      map['filled_until_date'] = Variable<String>(filledUntilDate.value);
+    }
+    if (weekRefillReminderAt.present) {
+      map['week_refill_reminder_at'] = Variable<DateTime>(
+        weekRefillReminderAt.value,
+      );
+    }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
@@ -342,6 +475,8 @@ class PersonsCompanion extends UpdateCompanion<Person> {
           ..write('name: $name, ')
           ..write('avatar: $avatar, ')
           ..write('isOwner: $isOwner, ')
+          ..write('filledUntilDate: $filledUntilDate, ')
+          ..write('weekRefillReminderAt: $weekRefillReminderAt, ')
           ..write('createdAt: $createdAt')
           ..write(')'))
         .toString();
@@ -5385,6 +5520,8 @@ typedef $$PersonsTableCreateCompanionBuilder =
       required String name,
       Value<String?> avatar,
       Value<bool> isOwner,
+      Value<String?> filledUntilDate,
+      Value<DateTime?> weekRefillReminderAt,
       Value<DateTime> createdAt,
     });
 typedef $$PersonsTableUpdateCompanionBuilder =
@@ -5393,6 +5530,8 @@ typedef $$PersonsTableUpdateCompanionBuilder =
       Value<String> name,
       Value<String?> avatar,
       Value<bool> isOwner,
+      Value<String?> filledUntilDate,
+      Value<DateTime?> weekRefillReminderAt,
       Value<DateTime> createdAt,
     });
 
@@ -5499,6 +5638,16 @@ class $$PersonsTableFilterComposer
 
   ColumnFilters<bool> get isOwner => $composableBuilder(
     column: $table.isOwner,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get filledUntilDate => $composableBuilder(
+    column: $table.filledUntilDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get weekRefillReminderAt => $composableBuilder(
+    column: $table.weekRefillReminderAt,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -5637,6 +5786,16 @@ class $$PersonsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get filledUntilDate => $composableBuilder(
+    column: $table.filledUntilDate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get weekRefillReminderAt => $composableBuilder(
+    column: $table.weekRefillReminderAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
@@ -5663,6 +5822,16 @@ class $$PersonsTableAnnotationComposer
 
   GeneratedColumn<bool> get isOwner =>
       $composableBuilder(column: $table.isOwner, builder: (column) => column);
+
+  GeneratedColumn<String> get filledUntilDate => $composableBuilder(
+    column: $table.filledUntilDate,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get weekRefillReminderAt => $composableBuilder(
+    column: $table.weekRefillReminderAt,
+    builder: (column) => column,
+  );
 
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
@@ -5805,12 +5974,16 @@ class $$PersonsTableTableManager
                 Value<String> name = const Value.absent(),
                 Value<String?> avatar = const Value.absent(),
                 Value<bool> isOwner = const Value.absent(),
+                Value<String?> filledUntilDate = const Value.absent(),
+                Value<DateTime?> weekRefillReminderAt = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
               }) => PersonsCompanion(
                 id: id,
                 name: name,
                 avatar: avatar,
                 isOwner: isOwner,
+                filledUntilDate: filledUntilDate,
+                weekRefillReminderAt: weekRefillReminderAt,
                 createdAt: createdAt,
               ),
           createCompanionCallback:
@@ -5819,12 +5992,16 @@ class $$PersonsTableTableManager
                 required String name,
                 Value<String?> avatar = const Value.absent(),
                 Value<bool> isOwner = const Value.absent(),
+                Value<String?> filledUntilDate = const Value.absent(),
+                Value<DateTime?> weekRefillReminderAt = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
               }) => PersonsCompanion.insert(
                 id: id,
                 name: name,
                 avatar: avatar,
                 isOwner: isOwner,
+                filledUntilDate: filledUntilDate,
+                weekRefillReminderAt: weekRefillReminderAt,
                 createdAt: createdAt,
               ),
           withReferenceMapper: (p0) => p0

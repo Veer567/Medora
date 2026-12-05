@@ -348,7 +348,11 @@ class DoseRepository {
           );
           final int weekdayIndex = targetLogicalDay.weekday - 1; // 0=Mon..6=Sun
 
-          if (!_appliesOnDay(sched, targetLogicalDay, weekdayIndex)) {
+          if (!appliesOnDay(
+            sched,
+            targetLogicalDay,
+            weekdayIndex: weekdayIndex,
+          )) {
             continue;
           }
 
@@ -519,11 +523,15 @@ class DoseRepository {
     return wall;
   }
 
-  bool _appliesOnDay(
+  /// Returns whether [sched] applies on [targetLogicalDay] (weekday index
+  /// optional; defaults to `targetLogicalDay.weekday - 1`). Shared by dose
+  /// generation and Week view (Spec §3.2 & §3.10).
+  static bool appliesOnDay(
     Schedule sched,
-    DateTime targetLogicalDay,
-    int weekdayIndex,
-  ) {
+    DateTime targetLogicalDay, {
+    int? weekdayIndex,
+  }) {
+    final int wd = weekdayIndex ?? (targetLogicalDay.weekday - 1);
     final int diff = SlotCalculator.calendarDayDiff(
       sched.startDate,
       targetLogicalDay,
@@ -539,7 +547,7 @@ class DoseRepository {
     switch (sched.ruleType) {
       case 'weekdays':
         final int mask = sched.weekdaysMask ?? 127;
-        return (mask & (1 << weekdayIndex)) != 0;
+        return (mask & (1 << wd)) != 0;
       case 'everyNDays':
         final int everyN = max(1, sched.everyN ?? 2);
         return diff % everyN == 0;
