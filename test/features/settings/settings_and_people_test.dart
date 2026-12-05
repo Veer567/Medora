@@ -42,6 +42,24 @@ Future<void> _disposeTree(WidgetTester tester) async {
   await tester.pump(const Duration(seconds: 1));
 }
 
+Future<void> _openSubPage(WidgetTester tester, String rowTitle) async {
+  final Finder row = find.text(rowTitle);
+  await tester.scrollUntilVisible(
+    row,
+    250,
+    scrollable: find.byType(Scrollable).first,
+  );
+  await tester.ensureVisible(row);
+  await tester.pumpAndSettle();
+  await tester.tap(row);
+  await tester.pumpAndSettle();
+}
+
+Future<void> _goBack(WidgetTester tester) async {
+  await tester.tap(find.bySemanticsLabel('Back'));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   late AppDatabase db;
 
@@ -54,11 +72,11 @@ void main() {
   });
 
   testWidgets(
-    'SettingsScreen renders all 9 sections in Spec §3.11 and hides Sign out/Delete account for guest',
+    'Settings home shows guest card and 7 summary rows, navigates to all sub-pages and back (Spec §3.11)',
     (WidgetTester tester) async {
       await PersonRepository(db).addPerson('Mom');
 
-      tester.view.physicalSize = const Size(500, 1400);
+      tester.view.physicalSize = const Size(500, 1200);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);
 
@@ -69,8 +87,8 @@ void main() {
             clockProvider.overrideWithValue(
               () => DateTime(2026, 11, 23, 13, 30),
             ),
-            deviceDiagnosticsCollectorProvider.overrideWithValue(
-              _StubDiagnosticsCollector(),
+            reminderHealthCheckerProvider.overrideWithValue(
+              () async => const ReminderHealthStatus(),
             ),
           ],
           child: MaterialApp(
@@ -81,43 +99,196 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      // Home list
       expect(find.text('Settings'), findsOneWidget);
       expect(find.text("You're using MediRem as a guest"), findsOneWidget);
       expect(find.text('Sign in with Google'), findsOneWidget);
       expect(find.text('Sign out'), findsNothing);
       expect(find.text('Delete account'), findsNothing);
+      // Permission healthy -> no Fix card and no wall of inline controls
+      expect(find.text('Reminders may be late'), findsNothing);
+      expect(find.text('Count as missed after'), findsNothing);
 
-      // Owner cannot be removed: only Mom has a Remove button.
-      expect(find.text('Remove'), findsOneWidget);
-
-      await tester.scrollUntilVisible(
-        find.text('DEVELOPER (DEBUG BUILDS ONLY)'),
-        300,
-        scrollable: find.byType(Scrollable).first,
-      );
-      expect(find.text('Load sample data'), findsOneWidget);
+      for (final (String row, String expectedChild) in const <(String, String)>[
+        ('People', '+ Add a person'),
+        ('Reminders', 'Morning'),
+        ('Refills and pharmacy', 'Refill alerts'),
+        ('Privacy and security', 'Hide names on the lock screen'),
+        ('Backup and data', 'Back up now'),
+        ('Appearance', 'Larger text'),
+        ('Help and about', 'Report a problem'),
+      ]) {
+        await _openSubPage(tester, row);
+        expect(find.text(row), findsOneWidget);
+        expect(find.text(expectedChild), findsOneWidget);
+        await _goBack(tester);
+        expect(find.text('Settings'), findsOneWidget);
+      }
 
       await _disposeTree(tester);
     },
   );
 
-  test(
-    'Developer section in settings_screen.dart is compile-time guarded with kDebugMode',
-    () async {
-      final String source = await File(
-        'lib/features/settings/presentation/settings_screen.dart',
-      ).readAsString();
-      expect(source.contains('if (kDebugMode'), isTrue);
+  testWidgets(
+    'Fix card appears only when a reminder permission or battery setting is missing (Spec §3.11)',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(500, 1200);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      ReminderHealthStatus status = const ReminderHealthStatus(
+        notificationsAllowed: true,
+        exactAlarmsAllowed: false,
+        batteryUnrestricted: true,
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            databaseProvider.overrideWithValue(db),
+            clockProvider.overrideWithValue(
+              () => DateTime(2026, 11, 23, 13, 30),
+            ),
+            reminderHealthCheckerProvider.overrideWithValue(() async => status),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: const SettingsScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Reminders may be late'), findsOneWidget);
+      expect(
+        find.text('"Alarms & reminders" is turned off for MediRem.'),
+        findsOneWidget,
+      );
+      expect(find.text('Fix'), findsOneWidget);
+
+      await _disposeTree(tester);
     },
   );
 
   testWidgets(
-    'Setting includeDeveloperInDebug: false hides Developer section cleanly',
+    'Reminders sub-page collapses Advanced by default and expands/collapses cleanly',
     (WidgetTester tester) async {
-      tester.view.physicalSize = const Size(500, 1400);
+      tester.view.physicalSize = const Size(500, 1200);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);
 
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            databaseProvider.overrideWithValue(db),
+            clockProvider.overrideWithValue(
+              () => DateTime(2026, 11, 23, 13, 30),
+            ),
+            reminderHealthCheckerProvider.overrideWithValue(
+              () async => const ReminderHealthStatus(),
+            ),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: const SettingsScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await _openSubPage(tester, 'Reminders');
+
+      expect(find.text('Morning'), findsOneWidget);
+      expect(find.text('Night'), findsOneWidget);
+      expect(find.text('Advanced'), findsOneWidget);
+      // Collapsed by default and no permanent status rows
+      expect(find.text('Count as missed after'), findsNothing);
+      expect(find.text('Notifications'), findsNothing);
+      expect(find.text('Alarms & reminders'), findsNothing);
+
+      // Expand Advanced
+      await tester.tap(find.text('Advanced'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Count as missed after'), findsOneWidget);
+      expect(find.text('Your day starts at'), findsOneWidget);
+      expect(find.text('Remind me again'), findsOneWidget);
+      expect(find.text('Hide advanced'), findsOneWidget);
+
+      // Collapse again
+      await tester.scrollUntilVisible(
+        find.text('Hide advanced'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.ensureVisible(find.text('Hide advanced'));
+      await tester.tap(find.text('Hide advanced'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Count as missed after'), findsNothing);
+      expect(find.text('Advanced'), findsOneWidget);
+
+      await _disposeTree(tester);
+    },
+  );
+
+  testWidgets(
+    'Developer options stay hidden until version is tapped 7 times, and remain hidden when includeDeveloperInDebug is false',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(500, 1200);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            databaseProvider.overrideWithValue(db),
+            clockProvider.overrideWithValue(
+              () => DateTime(2026, 11, 23, 13, 30),
+            ),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: const SettingsScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await _openSubPage(tester, 'Help and about');
+
+      expect(find.text('Load sample data'), findsNothing);
+      expect(find.text('DEVELOPER (DEBUG BUILDS ONLY)'), findsNothing);
+
+      final Finder versionBtn = find.text('MediRem 2.0.0 (1)');
+      await tester.scrollUntilVisible(
+        versionBtn,
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.ensureVisible(versionBtn);
+      await tester.pumpAndSettle();
+
+      for (int i = 0; i < 6; i++) {
+        await tester.tap(versionBtn);
+        await tester.pump();
+      }
+      expect(find.text('Load sample data'), findsNothing);
+
+      await tester.tap(versionBtn);
+      await tester.pumpAndSettle();
+
+      expect(find.text('DEVELOPER (DEBUG BUILDS ONLY)'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Load sample data'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Load sample data'), findsOneWidget);
+      expect(find.text('Preview a reminder'), findsOneWidget);
+
+      // Re-test with includeDeveloperInDebug: false
+      await tester.pumpWidget(const SizedBox());
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
@@ -133,11 +304,28 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      await _openSubPage(tester, 'Help and about');
 
+      final Finder versionBtnRelease = find.text('MediRem 2.0.0 (1)');
+      await tester.ensureVisible(versionBtnRelease);
+      for (int i = 0; i < 8; i++) {
+        await tester.tap(versionBtnRelease);
+        await tester.pump();
+      }
       expect(find.text('Load sample data'), findsNothing);
       expect(find.text('DEVELOPER (DEBUG BUILDS ONLY)'), findsNothing);
 
       await _disposeTree(tester);
+    },
+  );
+
+  test(
+    'Developer section in settings_screen.dart is compile-time guarded with kDebugMode',
+    () async {
+      final String source = await File(
+        'lib/features/settings/presentation/settings_screen.dart',
+      ).readAsString();
+      expect(source.contains('if (kDebugMode'), isTrue);
     },
   );
 
@@ -164,7 +352,7 @@ void main() {
             ),
           );
 
-      tester.view.physicalSize = const Size(500, 1400);
+      tester.view.physicalSize = const Size(500, 1200);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);
 
@@ -184,6 +372,10 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      await _openSubPage(tester, 'People');
+
+      // Owner cannot be removed: only Mom has Remove.
+      expect(find.text('Remove'), findsOneWidget);
       await tester.tap(find.text('Remove'));
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(GestureDetector, 'Remove').last);
@@ -213,7 +405,7 @@ void main() {
           );
       final _SpyExternalLinks spyLinks = _SpyExternalLinks();
 
-      tester.view.physicalSize = const Size(500, 1400);
+      tester.view.physicalSize = const Size(500, 1200);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);
 
@@ -234,17 +426,11 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.scrollUntilVisible(
-        find.text('Report a problem'),
-        300,
-        scrollable: find.byType(Scrollable).first,
-      );
-      await tester.ensureVisible(find.text('Report a problem'));
-      await tester.pumpAndSettle();
+      await _openSubPage(tester, 'Help and about');
+
       await tester.tap(find.text('Report a problem'));
       await tester.pumpAndSettle();
 
-      // Device info preview has NO medicine/person names.
       expect(
         find.textContaining('App 2.0.0 (1) · Android 15 · Pixel 8'),
         findsOneWidget,
@@ -293,7 +479,7 @@ void main() {
           ),
         );
 
-    tester.view.physicalSize = const Size(500, 1400);
+    tester.view.physicalSize = const Size(500, 1200);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
 
@@ -311,13 +497,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.scrollUntilVisible(
-      find.text('Delete all data on this phone'),
-      300,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.ensureVisible(find.text('Delete all data on this phone'));
-    await tester.pumpAndSettle();
+    await _openSubPage(tester, 'Backup and data');
+
     await tester.tap(find.text('Delete all data on this phone'));
     await tester.pumpAndSettle();
 
@@ -326,6 +507,42 @@ void main() {
 
     expect(await db.select(db.medicines).get(), isEmpty);
     expect(await db.select(db.persons).get(), isEmpty);
+
+    await _disposeTree(tester);
+  });
+
+  testWidgets('Settings renders cleanly at 200% text scale on 360dp phone', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          databaseProvider.overrideWithValue(db),
+          clockProvider.overrideWithValue(() => DateTime(2026, 11, 23, 13, 30)),
+          reminderHealthCheckerProvider.overrideWithValue(
+            () async => const ReminderHealthStatus(exactAlarmsAllowed: false),
+          ),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.lightTheme,
+          builder: (BuildContext ctx, Widget? child) => MediaQuery(
+            data: MediaQuery.of(
+              ctx,
+            ).copyWith(textScaler: const TextScaler.linear(2.0)),
+            child: child!,
+          ),
+          home: const SettingsScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('Reminders may be late'), findsOneWidget);
 
     await _disposeTree(tester);
   });

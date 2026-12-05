@@ -167,18 +167,27 @@ Decision: v1 supports several people on one device (for example "Me" and "Mom"),
 - **Family tab.** Add a short explainer card: "On this phone, or on their own phone?" People without a smartphone are added from the people row; people with their own phone are linked for live status.
 - **App lock and privacy.** One app lock covers all people; there is no per-person lock in v1 (say so in Settings).
 
-### 3.11 Settings (full-screen page)
-Opened from the settings icon (a sliders icon, not a sun or cog lookalike) on Today; it is a full-screen page with a back button, not a tab and not a bottom sheet. Sections are cards with small all-caps labels. Sub-flows (backup, add person, confirmations, report a problem, about) open as bottom sheets on top of it.
-1. **Account card (top).** Guest state: "You're using MediRem as a guest. Everything works without an account. Sign in only if you want to link family." and a **Sign in with Google** button. Signed-in state: avatar with initial, name, email, **Sign out** and **Delete account** (see 3.17). Below it, a "Your name" field (this is the only profile editing; there is no separate profile screen in v1).
-2. **People on this phone** (3.16): list with Rename and Remove, and "+ Add a person".
-3. **Reminders:** the four slot times with -30 / +30 steppers, "Count as missed after N min" (15 to 240), notification permission status, "Alarms & reminders" permission status with a **Fix** shortcut to the system page, and "Keep reminders reliable" (battery-optimisation guide for Xiaomi, Oppo, Samsung and others).
-4. **Privacy and security:** "Hide names on the lock screen" (default on; hides medicine and person names), **App lock** (biometric or device credential; one lock for everyone on the phone), with the explanatory line.
-5. **Backup and data:** Backup block (3.15), Deleted medicines (restore or delete forever), **Export my data** (saved through the share sheet), and **Delete all data on this phone** (red; confirmation sheet; removes every person, medicine, dose, setting and scheduled reminder; saved backup files are not affected).
-6. **Appearance:** Dark mode, Larger text, Lid sound, Reduce motion.
-7. **Help and support:** Help and FAQ, **Report a problem** (3.18), Send feedback, Rate MediRem, Share the app.
-8. **About:** About MediRem (short description and version), Medical disclaimer, Privacy policy, Terms of use, Open-source licences, Replay welcome, and the version line ("MediRem 2.0.0 (1)").
-9. **Developer (debug builds only, compiled out of release):** Load sample data, Clear sample data.
-Rules: every row is at least 52 dp high with a visible chevron or control; switches use real switch semantics and labels; toggles take effect immediately; destructive items are red and always confirmed. The home-screen widget is configured on the widget itself (3.12), not here.
+### 3.11 Settings (a short list that opens small pages)
+Rule: the Settings home is a short list, never a wall of controls. Each row has a one-line summary of its current value and opens its own full-screen page (back button returns to the list) with at most about 8 controls. Opened from the settings icon (sliders, labelled "Settings") on Today; not a tab. Sheets (backup, add person, confirmations, report a problem, about) open on top of the pages.
+**Home (about 9 items):**
+1. **Account card:** guest ("You're using MediRem as a guest. Everything works without an account. Sign in only if you want to link family." plus **Sign in with Google**) or signed in (3.17), with the "Your name" field.
+2. **Fix card, only when something is wrong:** a red "Reminders may be late" card with a **Fix** button when notification or exact-alarm permission is off or battery optimisation is blocking reminders. When everything is fine nothing is shown (no permission status rows).
+3. **People** (summary: the names, 3.16)
+4. **Reminders** (summary: the four times)
+5. **Refills and pharmacy** (summary: "Alerts at 5 and 2 days")
+6. **Privacy and security** (summary: lock-screen names, app lock)
+7. **Backup and data** (summary: last backup)
+8. **Appearance** (summary: theme and time format)
+9. **Help and about** (summary: version)
+**Pages:**
+- **People:** list with Rename and Remove, "+ Add a person".
+- **Reminders:** the four slot times (-30 / +30 steppers). Below them one row, **Advanced**, collapsed by default, that expands: count as missed after N min, your day starts at, remind me again (count and interval), reminder sound, vibrate, "If my time zone changes", Keep reminders reliable (battery guide), Do Not Disturb help.
+- **Refills and pharmacy:** Refill alerts switch, the thresholds (10, 7, 5, 3, 2, 1 days), the time of day, and My pharmacy (3.23).
+- **Privacy and security:** Hide names on the lock screen (default on), App lock.
+- **Backup and data:** Backup block (3.15), Deleted medicines, Export my data, and **Delete all data on this phone** (red, last, confirmation sheet).
+- **Appearance:** Theme, Time format, Larger text, Lid sound, Reduce motion (3.24).
+- **Help and about:** Help and FAQ, Report a problem (3.18), Send feedback, Rate, Share; About MediRem, Medical disclaimer, Privacy policy, Terms, Open-source licences, Replay welcome; the version line. **Developer options** (load and clear sample data, preview a reminder, refill alert and time zone sheet) are hidden in debug builds only and appear after tapping the version line 7 times; they are compiled out of release builds.
+**Rules to keep Settings small:** a setting almost everyone leaves at its default goes under Advanced; a setting that needs a paragraph to explain should be a smart default instead; no preview buttons or status rows in normal use; every row at least 52 dp high; switches use real switch semantics; destructive items are red and always confirmed. The home-screen widget is configured on the widget itself (3.12).
 
 ### 3.12 Home-screen widget
 Small card on the tray colour: pill swatch, "Next · 1:30 PM", medicine and strength, and a **Taken** button that works without opening the app. It honours the lock-screen privacy setting (shows a generic label when names are hidden).

@@ -93,6 +93,9 @@ Future<void> _pumpScreen(
         databaseProvider.overrideWithValue(db),
         clockProvider.overrideWithValue(() => _now),
         reducedMotionProvider.overrideWithValue(true),
+        reminderHealthCheckerProvider.overrideWithValue(
+          () async => const ReminderHealthStatus(),
+        ),
       ],
       child: MaterialApp(
         debugShowCheckedModeBanner: false,
@@ -157,7 +160,7 @@ void main() {
       db: db,
       home: const SettingsScreen(includeDeveloperInDebug: false),
       dark: false,
-      size: const Size(400, 1400),
+      size: const Size(400, 960),
     );
     await expectLater(
       find.byType(SettingsScreen),
@@ -173,7 +176,7 @@ void main() {
       db: db,
       home: const SettingsScreen(includeDeveloperInDebug: false),
       dark: true,
-      size: const Size(400, 1400),
+      size: const Size(400, 960),
     );
     await expectLater(
       find.byType(SettingsScreen),
