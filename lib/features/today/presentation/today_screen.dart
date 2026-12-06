@@ -23,6 +23,8 @@ import '../../../data/repositories/settings_repository.dart';
 import '../../../data/repositories/slot_calculator.dart';
 import '../../medicines/presentation/widgets/add_edit_medicine_sheet.dart';
 import '../../medicines/presentation/widgets/refill_sheet.dart';
+import '../../family/data/family_models.dart';
+import '../../family/data/family_repository.dart';
 import '../../insights/presentation/widgets/day_detail_sheet.dart';
 import '../../people/presentation/people_sheets.dart';
 import '../../reminders/presentation/widgets/preview_reminder_banner.dart';
@@ -61,6 +63,45 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
       await ref.read(notificationServiceProvider).reconcileAll();
     } catch (_) {
       // Reminder sync is best-effort; never block the UI.
+    }
+    try {
+      final AccountSession? session = ref.read(accountSessionProvider).value;
+      final List<CareLink> links =
+          ref.read(careLinksStreamProvider).value ?? const <CareLink>[];
+      final TodayView? view = ref.read(todayViewProvider);
+      final int personId = ref.read(selectedPersonProvider);
+      final List<Person> persons =
+          ref.read(personsStreamProvider).value ?? const <Person>[];
+      final bool isOwner = persons
+          .where((Person p) => p.id == personId)
+          .any((Person p) => p.isOwner);
+      if (session != null &&
+          isOwner &&
+          view != null &&
+          links.any((CareLink l) => l.isPatientFor(session.uid))) {
+        final List<DoseEvent> doses = view.slots
+            .expand((SlotVm s) => s.doses.map((DoseVm d) => d.dose))
+            .toList(growable: false);
+        final List<Medicine> meds =
+            ref.read(todayMedicinesProvider).value ?? const <Medicine>[];
+        final UserSetting? settings = ref
+            .read(userSettingsStreamProvider)
+            .value;
+        await ref
+            .read(familyGatewayProvider)
+            .syncPatientStatus(
+              patientUid: session.uid,
+              view: view,
+              doses: doses,
+              medicines: meds,
+              now: ref.read(clockProvider)(),
+              dayStartMinutes:
+                  settings?.dayStartMinutes ??
+                  SlotCalculator.defaultDayStartMinutes,
+            );
+      }
+    } catch (_) {
+      // Cloud sync is strictly best-effort and never blocks local actions.
     }
   }
 

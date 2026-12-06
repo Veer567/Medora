@@ -1,0 +1,310 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model — MediRem 2.0
+// ===============================================================
+//
+// Collection: users
+// Document ID: {uid} (Firebase Auth UID)
+// Fields:
+//   - displayName: string (required, 1..40 chars)
+//   - fcmTokens: list (optional, <= 10 FCM registration tokens)
+//   - updatedAt: timestamp (required)
+//
+// Collection: invites
+// Document ID: {code} (6-8 uppercase alphanumeric chars: ^[A-Z0-9]{6,8}$)
+// Fields:
+//   - creatorUid: string (required, immutable, 1..128 chars, == auth.uid on create)
+//   - creatorName: string (required, immutable, 0..40 chars)
+//   - creatorPhone: string (required, immutable, 0..24 chars)
+//   - shareMedicineNames: bool (required, immutable)
+//   - expiresAt: timestamp (required, immutable, > request.time on create)
+//   - redeemedByUid: null on create; string (1..128 chars, == auth.uid) on redeem
+//   - createdAt: timestamp (required, immutable)
+//
+// Collection: care_links
+// Document ID: {linkId} (typically "{patientUid}_{caregiverUid}")
+// Fields:
+//   - patientUid: string (required, immutable, 1..128 chars)
+//   - caregiverUid: string (required, immutable, 1..128 chars, != patientUid)
+//   - patientName: string (required, 0..40 chars, patient-updatable)
+//   - caregiverName: string (required, 0..40 chars, caregiver-updatable)
+//   - patientPhone: string (required, 0..24 chars, patient-updatable)
+//   - caregiverPhone: string (required, 0..24 chars, caregiver-updatable)
+//   - shareMedicineNames: bool (required, patient-updatable)
+//   - lateThresholdMinutes: int (required, in [10, 15, 30], caregiver-updatable)
+//   - status: string (required, 'active' on create, in ['active', 'revoked'] on update)
+//   - createdAt: timestamp (required, immutable)
+//   - traySummary: map (optional, patient-updatable; omits overdueMedicineName when !shareMedicineNames)
+//   - lastAlertedSlotKey: string (optional, Admin SDK only, immutable from client)
+//   - lastNudgeAt: timestamp (optional, Admin SDK only, immutable from client)
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isValidUid(uid) {
+      return uid is string && uid.size() >= 1 && uid.size() <= 128;
+    }
+
+    function isValidInviteCode(code) {
+      return code is string && code.matches('^[A-Z0-9]{6,8}$');
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    // ===============================================================
+    // Domain Validators (Used in BOTH create and update)
+    // ===============================================================
+
+    function isValidUser(data) {
+      return data.keys().hasOnly(['displayName', 'fcmTokens', 'updatedAt']) &&
+             data.keys().hasAll(['displayName', 'updatedAt']) &&
+             data.displayName is string &&
+             data.displayName.size() >= 1 &&
+             data.displayName.size() <= 40 &&
+             data.updatedAt is timestamp &&
+             (!('fcmTokens' in data) || (
+               data.fcmTokens is list &&
+               data.fcmTokens.size() <= 10
+             ));
+    }
+
+    function isValidInvite(data) {
+      return data.keys().hasOnly([
+               'creatorUid',
+               'creatorName',
+               'creatorPhone',
+               'shareMedicineNames',
+               'expiresAt',
+               'redeemedByUid',
+               'createdAt'
+             ]) &&
+             data.keys().hasAll([
+               'creatorUid',
+               'creatorName',
+               'creatorPhone',
+               'shareMedicineNames',
+               'expiresAt',
+               'redeemedByUid',
+               'createdAt'
+             ]) &&
+             isValidUid(data.creatorUid) &&
+             data.creatorName is string &&
+             data.creatorName.size() <= 40 &&
+             data.creatorPhone is string &&
+             data.creatorPhone.size() <= 24 &&
+             data.shareMedicineNames is bool &&
+             data.expiresAt is timestamp &&
+             data.createdAt is timestamp &&
+             (data.redeemedByUid == null || isValidUid(data.redeemedByUid));
+    }
+
+    function isValidTraySummary(summary, shareMedicineNames) {
+      return summary is map &&
+             summary.keys().hasOnly([
+               'lastDoseLoggedLabel',
+               'overdueSlotLabel',
+               'overdueTimeLabel',
+               'overdueMinutes',
+               'slots',
+               'updatedAtIso',
+               'overdueMedicineName'
+             ]) &&
+             (shareMedicineNames || !summary.keys().hasAny(['overdueMedicineName'])) &&
+             (!('lastDoseLoggedLabel' in summary) || (
+               summary.lastDoseLoggedLabel is string &&
+               summary.lastDoseLoggedLabel.size() <= 120
+             )) &&
+             (!('overdueSlotLabel' in summary) || (
+               summary.overdueSlotLabel is string &&
+               summary.overdueSlotLabel.size() <= 32
+             )) &&
+             (!('overdueTimeLabel' in summary) || (
+               summary.overdueTimeLabel is string &&
+               summary.overdueTimeLabel.size() <= 32
+             )) &&
+             (!('overdueMinutes' in summary) || (
+               summary.overdueMinutes is int &&
+               summary.overdueMinutes >= 0 &&
+               summary.overdueMinutes <= 10080
+             )) &&
+             (!('slots' in summary) || (
+               summary.slots is list &&
+               summary.slots.size() <= 4
+             )) &&
+             (!('updatedAtIso' in summary) || (
+               summary.updatedAtIso is string &&
+               summary.updatedAtIso.size() <= 64
+             )) &&
+             (!('overdueMedicineName' in summary) || (
+               summary.overdueMedicineName is string &&
+               summary.overdueMedicineName.size() <= 100
+             ));
+    }
+
+    function isValidCareLink(data) {
+      return data.keys().hasOnly([
+               'patientUid',
+               'caregiverUid',
+               'patientName',
+               'caregiverName',
+               'patientPhone',
+               'caregiverPhone',
+               'shareMedicineNames',
+               'lateThresholdMinutes',
+               'status',
+               'createdAt',
+               'traySummary',
+               'lastAlertedSlotKey',
+               'lastNudgeAt'
+             ]) &&
+             data.keys().hasAll([
+               'patientUid',
+               'caregiverUid',
+               'patientName',
+               'caregiverName',
+               'patientPhone',
+               'caregiverPhone',
+               'shareMedicineNames',
+               'lateThresholdMinutes',
+               'status',
+               'createdAt'
+             ]) &&
+             isValidUid(data.patientUid) &&
+             isValidUid(data.caregiverUid) &&
+             data.patientUid != data.caregiverUid &&
+             data.patientName is string &&
+             data.patientName.size() <= 40 &&
+             data.caregiverName is string &&
+             data.caregiverName.size() <= 40 &&
+             data.patientPhone is string &&
+             data.patientPhone.size() <= 24 &&
+             data.caregiverPhone is string &&
+             data.caregiverPhone.size() <= 24 &&
+             data.shareMedicineNames is bool &&
+             data.lateThresholdMinutes is int &&
+             data.lateThresholdMinutes in [10, 15, 30] &&
+             data.status is string &&
+             data.status in ['active', 'revoked'] &&
+             data.createdAt is timestamp &&
+             (!('traySummary' in data) || isValidTraySummary(data.traySummary, data.shareMedicineNames)) &&
+             (!('lastAlertedSlotKey' in data) || (
+               data.lastAlertedSlotKey is string &&
+               data.lastAlertedSlotKey.size() <= 64
+             )) &&
+             (!('lastNudgeAt' in data) || data.lastNudgeAt is timestamp);
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // Private user profile & FCM device tokens (owner-only; never expose PII)
+    match /users/{uid} {
+      allow read: if isOwner(uid);
+      allow create: if isOwner(uid) && isValidUser(request.resource.data);
+      allow update: if isOwner(uid) && isValidUser(request.resource.data);
+      allow delete: if isOwner(uid);
+    }
+
+    // Short-lived family invite codes (enumeration via list is strictly forbidden)
+    match /invites/{code} {
+      allow list: if false;
+      allow get: if isAuthenticated() && isValidInviteCode(code);
+      allow create: if isAuthenticated() &&
+                       isValidInviteCode(code) &&
+                       isValidInvite(request.resource.data) &&
+                       request.resource.data.creatorUid == request.auth.uid &&
+                       request.resource.data.expiresAt > request.time &&
+                       request.resource.data.redeemedByUid == null;
+      allow update: if isAuthenticated() &&
+                       isValidInviteCode(code) &&
+                       isValidInvite(request.resource.data) &&
+                       resource.data.redeemedByUid == null &&
+                       resource.data.creatorUid != request.auth.uid &&
+                       resource.data.expiresAt > request.time &&
+                       request.resource.data.diff(resource.data).affectedKeys().hasOnly(['redeemedByUid']) &&
+                       request.resource.data.redeemedByUid == request.auth.uid;
+      allow delete: if isAuthenticated() &&
+                       isValidInviteCode(code) &&
+                       resource.data.creatorUid == request.auth.uid;
+    }
+
+    // Patient-caregiver links (scoped strictly to linked participants)
+    match /care_links/{linkId} {
+      allow read: if isAuthenticated() &&
+                     (request.auth.uid == resource.data.patientUid ||
+                      request.auth.uid == resource.data.caregiverUid);
+
+      allow create: if isAuthenticated() &&
+                       isValidCareLink(request.resource.data) &&
+                       request.resource.data.keys().hasOnly([
+                         'patientUid',
+                         'caregiverUid',
+                         'patientName',
+                         'caregiverName',
+                         'patientPhone',
+                         'caregiverPhone',
+                         'shareMedicineNames',
+                         'lateThresholdMinutes',
+                         'status',
+                         'createdAt'
+                       ]) &&
+                       (request.resource.data.patientUid == request.auth.uid ||
+                        request.resource.data.caregiverUid == request.auth.uid) &&
+                       request.resource.data.status == 'active';
+
+      allow update: if isAuthenticated() &&
+                       isValidCareLink(request.resource.data) &&
+                       areImmutableFieldsUnchanged([
+                         'patientUid',
+                         'caregiverUid',
+                         'createdAt',
+                         'lastAlertedSlotKey',
+                         'lastNudgeAt'
+                       ]) &&
+                       (
+                         (request.auth.uid == resource.data.patientUid &&
+                          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                            'shareMedicineNames',
+                            'traySummary',
+                            'patientName',
+                            'patientPhone',
+                            'status'
+                          ])) ||
+                         (request.auth.uid == resource.data.caregiverUid &&
+                          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                            'lateThresholdMinutes',
+                            'caregiverName',
+                            'caregiverPhone',
+                            'status'
+                          ]))
+                       );
+
+      allow delete: if isAuthenticated() &&
+                       (request.auth.uid == resource.data.patientUid ||
+                        request.auth.uid == resource.data.caregiverUid);
+    }
+
+    // Default deny for all other paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -27,10 +27,10 @@ import '../../../data/repositories/person_repository.dart';
 import '../../../data/repositories/settings_repository.dart';
 import '../../../data/repositories/slot_calculator.dart';
 import '../../../data/security/app_lock_service.dart';
+import '../../family/presentation/widgets/account_sheets.dart';
 import '../../people/presentation/people_sheets.dart';
 import '../../reminders/presentation/widgets/preview_reminder_banner.dart';
 import '../../reminders/presentation/widgets/timezone_change_sheet.dart';
-import '../../shell/presentation/widgets/coming_soon.dart';
 import '../../today/application/today_providers.dart';
 import 'widgets/backup_restore_sheets.dart';
 import 'widgets/legal_and_info_sheets.dart';
@@ -444,29 +444,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        // 1. Account card (top) - Guest state only until Phase 10
+        // 1. Account card (top) - Guest or Signed-in state (Spec §3.11 & §3.17)
         _card(
           context,
           children: <Widget>[
-            Text(
-              'You\'re using MediRem as a guest',
-              style: AppTypography.bodyBold(tokens),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'Everything works without an account. Sign in only if you want to link family.',
-              style: AppTypography.small(tokens),
-            ),
-            const SizedBox(height: 12),
-            AppButton(
-              text: 'Sign in with Google',
-              isFullWidth: true,
-              onPressed: () => showComingSoon(
-                context,
-                title: 'Sign in with Google',
-                phaseNote: 'Arrives in Phase 10 (Firebase & family mode)',
-              ),
-            ),
+            const SettingsAccountSection(),
             const SizedBox(height: 14),
             Text('Your name', style: AppTypography.small(tokens)),
             const SizedBox(height: 6),

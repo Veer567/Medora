@@ -69,3 +69,8 @@ build/app/outputs/symbols/
 
 # Golden test failure diffs (transient output of failed golden comparisons)
 test/**/failures/
+
+# Cloud Functions dependencies
+functions/node_modules/
+firebase-debug.log
+firebase-debug.*.log
