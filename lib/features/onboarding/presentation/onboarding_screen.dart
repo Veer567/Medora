@@ -17,7 +17,7 @@ import '../../../data/repositories/person_repository.dart';
 import '../../../data/repositories/settings_repository.dart';
 import '../../../data/repositories/slot_calculator.dart';
 import '../../medicines/presentation/widgets/add_edit_medicine_sheet.dart';
-import '../../shell/presentation/widgets/coming_soon.dart';
+import '../../scan/presentation/widgets/scan_sheet.dart';
 import '../../today/application/today_providers.dart';
 
 class _StarterMedicine {
@@ -155,16 +155,16 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
   }
 
   Future<void> _scanInstead() async {
+    final BuildContext rootCtx = Navigator.of(
+      context,
+      rootNavigator: true,
+    ).context;
     await ref.read(settingsRepositoryProvider).setOnboardingCompleted(true);
     if (!mounted) return;
     context.go('/today');
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        showComingSoon(
-          context,
-          title: 'Scan a prescription',
-          phaseNote: 'Arrives in Phase 9 (Scan to add)',
-        );
+      if (rootCtx.mounted) {
+        showScanSheet(rootCtx);
       }
     });
   }

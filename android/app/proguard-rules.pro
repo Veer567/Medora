@@ -15,3 +15,7 @@
 -dontwarn com.google.gson.**
 -keepattributes Signature
 -keepattributes *Annotation*
+
+# Google ML Kit on-device text recognition (Phase 9)
+-keep class com.google.mlkit.** { *; }
+-dontwarn com.google.mlkit.**

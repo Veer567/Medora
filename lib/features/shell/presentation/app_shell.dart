@@ -9,7 +9,7 @@ import '../../../core/theme/medirem_theme_tokens.dart';
 import '../../../core/widgets/app_icons.dart';
 import '../../../core/widgets/scan_capsule_button.dart';
 import '../../today/application/today_providers.dart';
-import 'widgets/coming_soon.dart';
+import '../../scan/presentation/widgets/scan_sheet.dart';
 
 /// The bottom-nav shell (spec §3): Today, Medicines, raised Scan capsule,
 /// Insights, Family. Settings is reached from the gear on Today, not a tab.
@@ -46,11 +46,7 @@ class AppShell extends ConsumerWidget {
             i,
             initialLocation: i == navigationShell.currentIndex,
           ),
-          onScan: () => showComingSoon(
-            context,
-            title: 'Scan a prescription',
-            phaseNote: 'Arrives in Phase 9 (Scan to add)',
-          ),
+          onScan: () => showScanSheet(context),
         ),
       ),
     );

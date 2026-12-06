@@ -24,6 +24,22 @@ class TodayViewModeNotifier extends Notifier<TodayViewMode> {
   void select(TodayViewMode mode) => state = mode;
 }
 
+/// One-shot trigger used by Scan to open Week view and run the tray-fill
+/// animation after saving scanned medicines.
+final weekRefillTriggerProvider =
+    NotifierProvider<WeekRefillTriggerNotifier, int>(
+      WeekRefillTriggerNotifier.new,
+    );
+
+class WeekRefillTriggerNotifier extends Notifier<int> {
+  @override
+  int build() => 0;
+
+  void trigger() => state = state + 1;
+
+  void clear() => state = 0;
+}
+
 /// Combined 7-day tray view for the selected person (Spec §3.2).
 final weekViewProvider = Provider.autoDispose<WeekViewVm?>((Ref ref) {
   final int personId = ref.watch(selectedPersonProvider);

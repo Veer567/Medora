@@ -10,6 +10,13 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Spec §3.6 / Phase 9: camera requested in context for on-device OCR;
+         images are processed strictly in memory and never stored or uploaded. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature
+        android:name="android.hardware.camera"
+        android:required="false" />
+
     <!-- Spec §3.7 / §3.23 / Phase 8: coarse-only while-in-use location requested ONLY
          when user opens Nearby pharmacies / Refill finder. -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />

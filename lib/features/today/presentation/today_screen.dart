@@ -27,7 +27,7 @@ import '../../insights/presentation/widgets/day_detail_sheet.dart';
 import '../../people/presentation/people_sheets.dart';
 import '../../reminders/presentation/widgets/preview_reminder_banner.dart';
 import '../../settings/presentation/widgets/backup_restore_sheets.dart';
-import '../../shell/presentation/widgets/coming_soon.dart';
+import '../../scan/presentation/widgets/scan_sheet.dart';
 import '../../week/application/week_providers.dart';
 import '../../week/application/week_view_model.dart';
 import '../../week/presentation/widgets/week_tray_view.dart';
@@ -52,6 +52,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
   int? _lastPersonId;
   bool _slotInitialized = false;
   final Set<int> _fallingIds = <int>{};
+  int _weekAutoFillSeq = 0;
 
   DoseRepository get _doseRepo => ref.read(doseRepositoryProvider);
 
@@ -356,6 +357,15 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
       now: now,
     );
 
+    final int pendingWeekFill = ref.watch(weekRefillTriggerProvider);
+    if (isWeek && pendingWeekFill > 0) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        ref.read(weekRefillTriggerProvider.notifier).clear();
+        setState(() => _weekAutoFillSeq++);
+      });
+    }
+
     return Scaffold(
       backgroundColor: tokens.bg,
       body: SafeArea(
@@ -423,6 +433,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                     soundService: ref.read(soundServiceProvider),
                     timeFormat: timeFormat,
                     systemUses24Hour: systemUses24Hour,
+                    autoFillTrigger: _weekAutoFillSeq,
                     onRefillTray: () async {
                       await ref
                           .read(weekTrayServiceProvider)
@@ -1085,11 +1096,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                 text: 'Scan',
                 variant: AppButtonVariant.soft,
                 icon: AppIcon(AppIconType.scan, size: 16, color: tokens.ink),
-                onPressed: () => showComingSoon(
-                  context,
-                  title: 'Scan a prescription',
-                  phaseNote: 'Arrives in Phase 9 (Scan to add)',
-                ),
+                onPressed: () => showScanSheet(context),
               ),
             ],
           ),

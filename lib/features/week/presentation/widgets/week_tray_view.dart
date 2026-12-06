@@ -26,6 +26,7 @@ class WeekTrayView extends StatefulWidget {
     required this.systemUses24Hour,
     required this.onRefillTray,
     this.onClearTrayDebug,
+    this.autoFillTrigger = 0,
   });
 
   final WeekViewVm view;
@@ -36,6 +37,7 @@ class WeekTrayView extends StatefulWidget {
   final bool systemUses24Hour;
   final Future<void> Function() onRefillTray;
   final Future<void> Function()? onClearTrayDebug;
+  final int autoFillTrigger;
 
   @override
   State<WeekTrayView> createState() => _WeekTrayViewState();
@@ -61,6 +63,31 @@ class _WeekTrayViewState extends State<WeekTrayView>
   Timer? _clackTimer;
   bool _animateFutureDrops = false;
   bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.autoFillTrigger > 0) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          unawaited(_handleRefill());
+        }
+      });
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant WeekTrayView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.autoFillTrigger > oldWidget.autoFillTrigger &&
+        widget.autoFillTrigger > 0) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          unawaited(_handleRefill());
+        }
+      });
+    }
+  }
 
   @override
   void dispose() {
