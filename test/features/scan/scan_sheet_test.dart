@@ -89,6 +89,7 @@ void main() {
       findsOneWidget,
     );
 
+    await tester.ensureVisible(find.text('Try sample'));
     await tester.tap(find.text('Try sample'));
     await tester.pumpAndSettle();
 

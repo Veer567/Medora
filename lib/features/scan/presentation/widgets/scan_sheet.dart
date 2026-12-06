@@ -154,7 +154,7 @@ Rx
 
       final CameraController ctrl = CameraController(
         back,
-        ResolutionPreset.medium,
+        ResolutionPreset.high,
         enableAudio: false,
         imageFormatGroup: formatGroup,
       );
@@ -423,7 +423,7 @@ Rx
         padding: EdgeInsets.only(bottom: bottomInset),
         child: Container(
           constraints: BoxConstraints(
-            maxHeight: MediaQuery.of(context).size.height * 0.9,
+            maxHeight: MediaQuery.of(context).size.height * 0.94,
           ),
           decoration: BoxDecoration(
             color: tokens.card,
@@ -505,6 +505,9 @@ Rx
   }
 
   Widget _buildViewfinderBody(MediRemThemeTokens tokens, bool reducedMotion) {
+    final double screenHeight = MediaQuery.of(context).size.height;
+    final double viewfinderHeight = (screenHeight * 0.48).clamp(240.0, 500.0);
+
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
       child: Column(
@@ -518,7 +521,7 @@ Rx
           ClipRRect(
             borderRadius: BorderRadius.circular(tokens.radiusCard),
             child: Container(
-              height: 230,
+              height: viewfinderHeight,
               decoration: BoxDecoration(
                 color: MediRemThemeTokens.light.ink,
                 borderRadius: BorderRadius.circular(tokens.radiusCard),
@@ -531,7 +534,7 @@ Rx
                 fit: StackFit.expand,
                 children: <Widget>[
                   if (_cameraReady && _cameraController != null)
-                    CameraPreview(_cameraController!)
+                    _buildFittedCameraPreview(_cameraController!)
                   else
                     Center(
                       child: Padding(
@@ -669,6 +672,22 @@ Rx
             ],
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildFittedCameraPreview(CameraController ctrl) {
+    final Size? previewSize = ctrl.value.previewSize;
+    if (previewSize == null) {
+      return CameraPreview(ctrl);
+    }
+    return FittedBox(
+      fit: BoxFit.cover,
+      clipBehavior: Clip.hardEdge,
+      child: SizedBox(
+        width: previewSize.height,
+        height: previewSize.width,
+        child: CameraPreview(ctrl),
       ),
     );
   }
