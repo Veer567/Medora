@@ -100,10 +100,7 @@ void main() {
         hideNamesInText: false,
       );
       expect(c.title, 'Amlodipine 5 mg');
-      expect(
-        c.body,
-        "Your 1:30 PM pill · I'll remind you again in 10 min, up to 2 times, unless you answer.",
-      );
+      expect(c.body, 'Your 1:30 PM pill · Repeats in 10m (2x)');
     });
 
     test(

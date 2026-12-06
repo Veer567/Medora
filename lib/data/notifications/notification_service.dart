@@ -315,12 +315,10 @@ BuiltNotificationContent buildGroupNotificationContent({
 
   String repeatSuffix = '';
   if (!target.isRepeat && target.repeatTotal > 0) {
-    final String timesWord = target.repeatTotal == 1 ? 'time' : 'times';
     repeatSuffix =
-        " · I'll remind you again in ${target.repeatIntervalMinutes} min, "
-        'up to ${target.repeatTotal} $timesWord, unless you answer.';
+        ' · Repeats in ${target.repeatIntervalMinutes}m (${target.repeatTotal}x)';
   } else if (target.isRepeat) {
-    repeatSuffix = ' · Reminder ${target.repeatIndex} of ${target.repeatTotal}';
+    repeatSuffix = ' · Reminder ${target.repeatIndex}/${target.repeatTotal}';
   }
 
   if (medicines.length <= 1 && medicines.isNotEmpty) {
