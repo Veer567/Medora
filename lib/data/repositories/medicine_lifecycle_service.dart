@@ -143,132 +143,13 @@ class MedicineLifecycleService {
     );
 
     final int medId = await _db.transaction<int>(() async {
-      final int id;
-      if (input.existingMedicineId == null) {
-        id = await _medicineRepo.createMedicine(
-          MedicinesCompanion.insert(
-            personId: input.personId,
-            name: input.name.trim(),
-            strength: input.strength.trim(),
-            genericName: input.genericName.trim(),
-            colorHex: input.colorHex,
-            shape: input.shape,
-            doseAmount: Value<double>(input.doseAmount),
-            unit: Value<String>(input.unit),
-            isAsNeeded: Value<bool>(input.isAsNeeded),
-            minGapHours: Value<int?>(
-              input.isAsNeeded && (input.minGapHours ?? 0) > 0
-                  ? input.minGapHours
-                  : null,
-            ),
-            maxDosesPerDay: Value<int?>(
-              input.isAsNeeded && (input.maxDosesPerDay ?? 0) > 0
-                  ? input.maxDosesPerDay
-                  : null,
-            ),
-            instructions: Value<String>(input.instructions.trim()),
-            stockCount: Value<double>(input.stockCount),
-            keepHomeTime: Value<bool>(!input.isAsNeeded && input.keepHomeTime),
-            homeTimeZoneId: Value<String?>(
-              !input.isAsNeeded && input.keepHomeTime
-                  ? (settings.homeTimeZoneId ?? zoneId)
-                  : null,
-            ),
-            refillThresholdDays: Value<int?>(input.refillThresholdDays),
-          ),
-        );
-      } else {
-        id = input.existingMedicineId!;
-        final Medicine? currentMed = await _medicineRepo.getMedicine(id);
-        final bool stockRaised =
-            currentMed != null && input.stockCount > currentMed.stockCount;
-        await (_db.update(
-          _db.medicines,
-        )..where(($MedicinesTable t) => t.id.equals(id))).write(
-          MedicinesCompanion(
-            name: Value<String>(input.name.trim()),
-            strength: Value<String>(input.strength.trim()),
-            genericName: Value<String>(input.genericName.trim()),
-            colorHex: Value<String>(input.colorHex),
-            shape: Value<String>(input.shape),
-            doseAmount: Value<double>(input.doseAmount),
-            unit: Value<String>(input.unit),
-            isAsNeeded: Value<bool>(input.isAsNeeded),
-            minGapHours: Value<int?>(
-              input.isAsNeeded && (input.minGapHours ?? 0) > 0
-                  ? input.minGapHours
-                  : null,
-            ),
-            maxDosesPerDay: Value<int?>(
-              input.isAsNeeded && (input.maxDosesPerDay ?? 0) > 0
-                  ? input.maxDosesPerDay
-                  : null,
-            ),
-            instructions: Value<String>(input.instructions.trim()),
-            stockCount: Value<double>(input.stockCount),
-            keepHomeTime: Value<bool>(!input.isAsNeeded && input.keepHomeTime),
-            homeTimeZoneId: Value<String?>(
-              !input.isAsNeeded && input.keepHomeTime
-                  ? (currentMed?.homeTimeZoneId ??
-                        settings.homeTimeZoneId ??
-                        zoneId)
-                  : null,
-            ),
-            refillThresholdDays: Value<int?>(input.refillThresholdDays),
-            lastRefillAlertThreshold: stockRaised
-                ? const Value<int?>(null)
-                : const Value<int?>.absent(),
-            zeroStockAlertSent: input.stockCount > 0
-                ? const Value<bool>(false)
-                : const Value<bool>.absent(),
-            refillSnoozedUntil: stockRaised
-                ? const Value<DateTime?>(null)
-                : const Value<DateTime?>.absent(),
-          ),
-        );
-
-        // Spec §3.14: never modify taken/skipped/missed history; clear pending
-        // doses from now onwards and pending doses whose time was removed.
-        await _clearPendingDosesOnEdit(
-          id,
-          now: current,
-          todayLogicalKey: SlotCalculator.formatDateKey(startDay),
-          keptTimesHm: input.isAsNeeded
-              ? const <String>{}
-              : input.timesHm.toSet(),
-        );
-        await (_db.delete(
-          _db.schedules,
-        )..where(($SchedulesTable t) => t.medicineId.equals(id))).go();
-      }
-
-      if (!input.isAsNeeded) {
-        final List<String> cleanTimes =
-            input.timesHm.where((String t) => t.isNotEmpty).toSet().toList()
-              ..sort();
-        await _db
-            .into(_db.schedules)
-            .insert(
-              SchedulesCompanion.insert(
-                personId: input.personId,
-                medicineId: id,
-                times: jsonEncode(cleanTimes),
-                timeZoneId: Value<String>(zoneId),
-                ruleType: Value<String>(input.ruleType),
-                weekdaysMask: Value<int?>(
-                  input.ruleType == 'weekdays' ? input.weekdaysMask : null,
-                ),
-                everyN: Value<int?>(
-                  input.ruleType == 'everyNDays' ? input.everyN : null,
-                ),
-                courseDays: Value<int?>(
-                  input.ruleType == 'courseDays' ? input.courseDays : null,
-                ),
-                startDate: startDay,
-              ),
-            );
-      }
-      return id;
+      return _writeMedicineAndScheduleInTx(
+        input,
+        settings: settings,
+        current: current,
+        startDay: startDay,
+        zoneId: zoneId,
+      );
     });
 
     if (!input.isAsNeeded) {
@@ -296,6 +177,196 @@ class MedicineLifecycleService {
       isAsNeeded: input.isAsNeeded,
       firstPlannedDose: firstUpcoming,
     );
+  }
+
+  /// Saves multiple medicines + schedules in a single DB transaction, generating
+  /// rolling doses once per person instead of N times. Set [reconcile] to false
+  /// when the caller immediately triggers a full reconcile (e.g. Week tray fill).
+  Future<List<int>> saveMedicinesBatch(
+    List<MedicineSaveInput> inputs, {
+    bool reconcile = true,
+    DateTime? now,
+    String? currentTimeZoneId,
+  }) async {
+    if (inputs.isEmpty) return const <int>[];
+    final DateTime current = now ?? DateTime.now();
+    final UserSetting settings = await _settingsRepo.getSettings();
+    final String zoneId =
+        currentTimeZoneId ?? settings.lastKnownTimeZoneId ?? _safeLocalZone();
+    final DateTime startDay = SlotCalculator.logicalDateOf(
+      current,
+      dayStartMinutes: settings.dayStartMinutes,
+    );
+
+    final List<int> ids = await _db.transaction<List<int>>(() async {
+      final List<int> created = <int>[];
+      for (final MedicineSaveInput input in inputs) {
+        created.add(
+          await _writeMedicineAndScheduleInTx(
+            input,
+            settings: settings,
+            current: current,
+            startDay: startDay,
+            zoneId: zoneId,
+          ),
+        );
+      }
+      return created;
+    });
+
+    final Set<int> personIdsWithSchedules = <int>{
+      for (final MedicineSaveInput input in inputs)
+        if (!input.isAsNeeded) input.personId,
+    };
+    for (final int personId in personIdsWithSchedules) {
+      await _doseRepo.generateRollingDoses(
+        personId: personId,
+        startDate: current,
+        dayStartMinutes: settings.dayStartMinutes,
+        currentTimeZoneId: zoneId,
+        skipPastOnFirstDay: true,
+      );
+    }
+
+    if (reconcile) {
+      await _bestEffortReconcile(current);
+    }
+    return ids;
+  }
+
+  Future<int> _writeMedicineAndScheduleInTx(
+    MedicineSaveInput input, {
+    required UserSetting settings,
+    required DateTime current,
+    required DateTime startDay,
+    required String zoneId,
+  }) async {
+    final int id;
+    if (input.existingMedicineId == null) {
+      id = await _medicineRepo.createMedicine(
+        MedicinesCompanion.insert(
+          personId: input.personId,
+          name: input.name.trim(),
+          strength: input.strength.trim(),
+          genericName: input.genericName.trim(),
+          colorHex: input.colorHex,
+          shape: input.shape,
+          doseAmount: Value<double>(input.doseAmount),
+          unit: Value<String>(input.unit),
+          isAsNeeded: Value<bool>(input.isAsNeeded),
+          minGapHours: Value<int?>(
+            input.isAsNeeded && (input.minGapHours ?? 0) > 0
+                ? input.minGapHours
+                : null,
+          ),
+          maxDosesPerDay: Value<int?>(
+            input.isAsNeeded && (input.maxDosesPerDay ?? 0) > 0
+                ? input.maxDosesPerDay
+                : null,
+          ),
+          instructions: Value<String>(input.instructions.trim()),
+          stockCount: Value<double>(input.stockCount),
+          keepHomeTime: Value<bool>(!input.isAsNeeded && input.keepHomeTime),
+          homeTimeZoneId: Value<String?>(
+            !input.isAsNeeded && input.keepHomeTime
+                ? (settings.homeTimeZoneId ?? zoneId)
+                : null,
+          ),
+          refillThresholdDays: Value<int?>(input.refillThresholdDays),
+        ),
+      );
+    } else {
+      id = input.existingMedicineId!;
+      final Medicine? currentMed = await _medicineRepo.getMedicine(id);
+      final bool stockRaised =
+          currentMed != null && input.stockCount > currentMed.stockCount;
+      await (_db.update(
+        _db.medicines,
+      )..where(($MedicinesTable t) => t.id.equals(id))).write(
+        MedicinesCompanion(
+          name: Value<String>(input.name.trim()),
+          strength: Value<String>(input.strength.trim()),
+          genericName: Value<String>(input.genericName.trim()),
+          colorHex: Value<String>(input.colorHex),
+          shape: Value<String>(input.shape),
+          doseAmount: Value<double>(input.doseAmount),
+          unit: Value<String>(input.unit),
+          isAsNeeded: Value<bool>(input.isAsNeeded),
+          minGapHours: Value<int?>(
+            input.isAsNeeded && (input.minGapHours ?? 0) > 0
+                ? input.minGapHours
+                : null,
+          ),
+          maxDosesPerDay: Value<int?>(
+            input.isAsNeeded && (input.maxDosesPerDay ?? 0) > 0
+                ? input.maxDosesPerDay
+                : null,
+          ),
+          instructions: Value<String>(input.instructions.trim()),
+          stockCount: Value<double>(input.stockCount),
+          keepHomeTime: Value<bool>(!input.isAsNeeded && input.keepHomeTime),
+          homeTimeZoneId: Value<String?>(
+            !input.isAsNeeded && input.keepHomeTime
+                ? (currentMed?.homeTimeZoneId ??
+                      settings.homeTimeZoneId ??
+                      zoneId)
+                : null,
+          ),
+          refillThresholdDays: Value<int?>(input.refillThresholdDays),
+          lastRefillAlertThreshold: stockRaised
+              ? const Value<int?>(null)
+              : const Value<int?>.absent(),
+          zeroStockAlertSent: input.stockCount > 0
+              ? const Value<bool>(false)
+              : const Value<bool>.absent(),
+          refillSnoozedUntil: stockRaised
+              ? const Value<DateTime?>(null)
+              : const Value<DateTime?>.absent(),
+        ),
+      );
+
+      // Spec §3.14: never modify taken/skipped/missed history; clear pending
+      // doses from now onwards and pending doses whose time was removed.
+      await _clearPendingDosesOnEdit(
+        id,
+        now: current,
+        todayLogicalKey: SlotCalculator.formatDateKey(startDay),
+        keptTimesHm: input.isAsNeeded
+            ? const <String>{}
+            : input.timesHm.toSet(),
+      );
+      await (_db.delete(
+        _db.schedules,
+      )..where(($SchedulesTable t) => t.medicineId.equals(id))).go();
+    }
+
+    if (!input.isAsNeeded) {
+      final List<String> cleanTimes =
+          input.timesHm.where((String t) => t.isNotEmpty).toSet().toList()
+            ..sort();
+      await _db
+          .into(_db.schedules)
+          .insert(
+            SchedulesCompanion.insert(
+              personId: input.personId,
+              medicineId: id,
+              times: jsonEncode(cleanTimes),
+              timeZoneId: Value<String>(zoneId),
+              ruleType: Value<String>(input.ruleType),
+              weekdaysMask: Value<int?>(
+                input.ruleType == 'weekdays' ? input.weekdaysMask : null,
+              ),
+              everyN: Value<int?>(
+                input.ruleType == 'everyNDays' ? input.everyN : null,
+              ),
+              courseDays: Value<int?>(
+                input.ruleType == 'courseDays' ? input.courseDays : null,
+              ),
+              startDate: startDay,
+            ),
+          );
+    }
+    return id;
   }
 
   Future<void> pauseMedicine(

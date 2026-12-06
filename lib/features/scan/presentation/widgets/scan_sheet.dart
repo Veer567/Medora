@@ -270,6 +270,15 @@ Rx
     }
   }
 
+  Future<void> _resumeCameraStream() async {
+    final CameraController? ctrl = _cameraController;
+    if (_cameraReady && ctrl != null && !ctrl.value.isStreamingImages) {
+      try {
+        await ctrl.startImageStream(_onCameraFrame);
+      } catch (_) {}
+    }
+  }
+
   @override
   void dispose() {
     _beamController.dispose();
@@ -292,6 +301,7 @@ Rx
       });
       await _tryLiveOcr(img, autoAdvance: true);
     } else {
+      unawaited(_stopCameraStream());
       setState(() {
         _step = _ScanStep.textEntry;
         _statusMessage = null;
@@ -306,6 +316,7 @@ Rx
   }
 
   void _applyCandidates(List<ScannedMedicineCandidate> parsed) {
+    unawaited(_stopCameraStream());
     final Set<String> autoExpand = <String>{
       for (final ScannedMedicineCandidate c in parsed)
         if (c.confidenceLevel == ScanConfidenceLevel.low) c.id,
@@ -347,14 +358,11 @@ Rx
     );
 
     try {
-      for (final ScannedMedicineCandidate c in selected) {
-        final String cleanName = c.name.trim().isEmpty
-            ? 'Medicine'
-            : c.name.trim();
-        await lifecycle.saveMedicine(
+      final List<MedicineSaveInput> batchInputs = <MedicineSaveInput>[
+        for (final ScannedMedicineCandidate c in selected)
           MedicineSaveInput(
             personId: personId,
-            name: cleanName,
+            name: c.name.trim().isEmpty ? 'Medicine' : c.name.trim(),
             strength: c.strength.trim(),
             genericName: c.genericName.trim(),
             colorHex: c.colorHex,
@@ -370,8 +378,10 @@ Rx
             ruleType: c.ruleType,
             courseDays: c.courseDays,
           ),
-        );
-      }
+      ];
+      // Single DB transaction + single dose horizon generation; defer notification
+      // reconciliation to WeekTrayService.refillTray triggered right after.
+      await lifecycle.saveMedicinesBatch(batchInputs, reconcile: false);
 
       ref.read(todayViewModeProvider.notifier).select(TodayViewMode.week);
       ref.read(weekRefillTriggerProvider.notifier).trigger();
@@ -646,10 +656,13 @@ Rx
                   child: AppButton(
                     text: 'Type text',
                     variant: AppButtonVariant.soft,
-                    onPressed: () => setState(() {
-                      _step = _ScanStep.textEntry;
-                      _statusMessage = null;
-                    }),
+                    onPressed: () {
+                      unawaited(_stopCameraStream());
+                      setState(() {
+                        _step = _ScanStep.textEntry;
+                        _statusMessage = null;
+                      });
+                    },
                   ),
                 ),
               if (_cameraReady) const SizedBox(width: 8),
@@ -726,7 +739,10 @@ Rx
                 child: AppButton(
                   text: 'Back',
                   variant: AppButtonVariant.soft,
-                  onPressed: () => setState(() => _step = _ScanStep.viewfinder),
+                  onPressed: () {
+                    setState(() => _step = _ScanStep.viewfinder);
+                    unawaited(_resumeCameraStream());
+                  },
                 ),
               ),
               const SizedBox(width: 10),
@@ -777,6 +793,8 @@ Rx
                           !widget.disableCamera &&
                           !_cameraUnavailable) {
                         unawaited(_initCamera());
+                      } else {
+                        unawaited(_resumeCameraStream());
                       }
                     },
                   ),
