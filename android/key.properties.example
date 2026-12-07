@@ -1,0 +1,7 @@
+# Local Android Release Signing Configuration Template
+# Copy to android/key.properties (never commit android/key.properties or *.jks!)
+storePassword=YOUR_KEYSTORE_PASSWORD
+keyPassword=YOUR_KEY_PASSWORD
+keyAlias=medirem-release
+storeFile=upload-keystore.jks
+

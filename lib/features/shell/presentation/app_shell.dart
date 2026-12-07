@@ -8,6 +8,7 @@ import '../../../core/theme/app_typography.dart';
 import '../../../core/theme/medirem_theme_tokens.dart';
 import '../../../core/widgets/app_icons.dart';
 import '../../../core/widgets/scan_capsule_button.dart';
+import '../../../l10n/app_localizations.dart';
 import '../../today/application/today_providers.dart';
 import '../../scan/presentation/widgets/scan_sheet.dart';
 
@@ -67,6 +68,10 @@ class _BottomBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
+    final AppLocalizations? l10n = Localizations.of<AppLocalizations>(
+      context,
+      AppLocalizations,
+    );
     final double inset = MediaQuery.of(context).padding.bottom;
     const double barHeight = 58;
     const double raise = 20;
@@ -96,11 +101,31 @@ class _BottomBar extends StatelessWidget {
                   constraints: const BoxConstraints(maxWidth: 560),
                   child: Row(
                     children: <Widget>[
-                      _item(tokens, AppIconType.home, 'Today', 0),
-                      _item(tokens, AppIconType.pill, 'Medicines', 1),
+                      _item(
+                        tokens,
+                        AppIconType.home,
+                        l10n?.navToday ?? 'Today',
+                        0,
+                      ),
+                      _item(
+                        tokens,
+                        AppIconType.pill,
+                        l10n?.navMedicines ?? 'Medicines',
+                        1,
+                      ),
                       const SizedBox(width: 76),
-                      _item(tokens, AppIconType.chart, 'Insights', 2),
-                      _item(tokens, AppIconType.users, 'Family', 3),
+                      _item(
+                        tokens,
+                        AppIconType.chart,
+                        l10n?.navInsights ?? 'Insights',
+                        2,
+                      ),
+                      _item(
+                        tokens,
+                        AppIconType.users,
+                        l10n?.navFamily ?? 'Family',
+                        3,
+                      ),
                     ],
                   ),
                 ),
@@ -114,7 +139,7 @@ class _BottomBar extends StatelessWidget {
             child: Center(
               child: Semantics(
                 button: true,
-                label: 'Scan a prescription',
+                label: l10n?.navScanLabel ?? 'Scan a prescription',
                 child: ScanCapsuleButton(onTap: onScan),
               ),
             ),

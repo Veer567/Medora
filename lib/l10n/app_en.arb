@@ -1,0 +1,67 @@
+{
+  "@@locale": "en",
+  "appName": "MediRem",
+  "navToday": "Today",
+  "navMedicines": "Medicines",
+  "navInsights": "Insights",
+  "navFamily": "Family",
+  "navScanLabel": "Scan prescription",
+  "greetingMorning": "Good morning, {name}",
+  "@greetingMorning": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "greetingAfternoon": "Good afternoon, {name}",
+  "@greetingAfternoon": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "greetingEvening": "Good evening, {name}",
+  "@greetingEvening": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "slotMorning": "Morning",
+  "slotAfternoon": "Afternoon",
+  "slotEvening": "Evening",
+  "slotNight": "Night",
+  "actionTaken": "Taken",
+  "actionTakeAll": "Take all",
+  "actionSnooze": "Snooze",
+  "actionSkip": "Skip",
+  "actionUndo": "Undo",
+  "actionAddMedicine": "Add a medicine",
+  "actionScan": "Scan",
+  "actionRefill": "Refill",
+  "actionRefillTray": "Refill tray",
+  "settingsTitle": "Settings",
+  "languageLabel": "Language",
+  "languageSystem": "System default",
+  "languageEnglish": "English",
+  "languageHindi": "हिन्दी (Hindi)",
+  "languageGujarati": "ગુજરાતી (Gujarati)",
+  "medicalDisclaimerTitle": "Medical disclaimer",
+  "medicalDisclaimerBody": "MediRem is a reminder tool. It doesn't give medical advice, doesn't diagnose anything and never tells you what dose to take. Always follow your doctor's or pharmacist's instructions.",
+  "widgetNextPrefix": "Next · {time}",
+  "@widgetNextPrefix": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "widgetHiddenMedicineName": "Your next pill",
+  "widgetAllCaughtUp": "All caught up today",
+  "widgetNoDoses": "No doses scheduled",
+  "widgetTakenLabel": "Taken"
+}
+

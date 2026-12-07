@@ -15,6 +15,7 @@ import '../../../core/widgets/app_button.dart';
 import '../../../core/widgets/app_icons.dart';
 import '../../../core/widgets/pill_view.dart';
 import '../../../data/database/app_database.dart';
+import '../../../data/home_widget/home_widget_service.dart';
 import '../../../data/notifications/notification_service.dart';
 import '../../../data/repositories/dose_repository.dart';
 import '../../../data/repositories/medicine_lifecycle_service.dart';
@@ -64,6 +65,12 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
     } catch (_) {
       // Reminder sync is best-effort; never block the UI.
     }
+    try {
+      await HomeWidgetService.syncFromDatabase(
+        ref.read(databaseProvider),
+        now: ref.read(clockProvider)(),
+      );
+    } catch (_) {}
     try {
       final AccountSession? session = ref.read(accountSessionProvider).value;
       final List<CareLink> links =
@@ -144,10 +151,10 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
   Future<void> _take(int doseId, {String personSuffix = ''}) async {
     await _doseRepo.markTaken(doseId);
     unawaited(HapticFeedback.lightImpact()); // fire-and-forget
-    await _sync();
     if (mounted) {
       _showUndo(doseId, 'taken', personSuffix: personSuffix);
     }
+    await _sync();
   }
 
   Future<void> _takeGroup(List<int> doseIds, {String personSuffix = ''}) async {
@@ -164,18 +171,18 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
     }
     await _doseRepo.markManyTaken(doseIds);
     unawaited(HapticFeedback.lightImpact());
-    await _sync();
     if (mounted) {
       _showGroupUndo(doseIds, personSuffix: personSuffix);
     }
+    await _sync();
   }
 
   Future<void> _skip(int doseId, {String personSuffix = ''}) async {
     await _doseRepo.markSkipped(doseId);
-    await _sync();
     if (mounted) {
       _showUndo(doseId, 'skipped', personSuffix: personSuffix);
     }
+    await _sync();
   }
 
   Future<void> _snooze(int doseId) async {

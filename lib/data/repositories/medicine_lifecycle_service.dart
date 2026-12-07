@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:timezone/timezone.dart' as tz;
 
 import '../database/app_database.dart';
+import '../home_widget/home_widget_service.dart';
 import '../notifications/notification_service.dart';
 import '../notifications/refill_alert_planner.dart';
 import 'dose_repository.dart';
@@ -118,6 +119,11 @@ class MedicineLifecycleService {
       await _notifications.reconcileAll(now: now);
     } catch (_) {
       // Never block DB saves when notification plugin is uninitialized in tests.
+    }
+    try {
+      await HomeWidgetService.syncFromDatabase(_db, now: now);
+    } catch (_) {
+      // Never block DB saves when home widget channel is uninitialized in tests.
     }
   }
 

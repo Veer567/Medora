@@ -18,6 +18,8 @@ import '../../../data/repositories/settings_repository.dart';
 import '../../../data/repositories/slot_calculator.dart';
 import '../../medicines/presentation/widgets/add_edit_medicine_sheet.dart';
 import '../../scan/presentation/widgets/scan_sheet.dart';
+import '../../settings/presentation/widgets/legal_and_info_sheets.dart'
+    show kMedicalDisclaimerText;
 import '../../today/application/today_providers.dart';
 
 class _StarterMedicine {
@@ -495,6 +497,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
           'There\'s no account and no cloud copy — your tray stays encrypted on this phone. You can create a passphrase backup anytime in Settings.',
           style: AppTypography.small(tokens),
         ),
+        const SizedBox(height: 8),
+        Text(kMedicalDisclaimerText, style: AppTypography.small(tokens)),
       ],
     );
   }

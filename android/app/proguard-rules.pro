@@ -19,3 +19,7 @@
 # Google ML Kit on-device text recognition (Phase 9)
 -keep class com.google.mlkit.** { *; }
 -dontwarn com.google.mlkit.**
+
+# Home-screen widget + background callback receiver (Phase 11)
+-keep class es.antonborri.home_widget.** { *; }
+-keep class com.vir.medirem.MediRemWidgetProvider { *; }

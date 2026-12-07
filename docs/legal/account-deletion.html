@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MediRem — Account &amp; Data Deletion (Draft)</title>
+  <style>
+    :root {
+      --bg: #F6F3EC;
+      --card: #FDFBF7;
+      --ink: #1C1B18;
+      --mute: #6B655B;
+      --accent: #2F7D4F;
+      --line: #E3DDD2;
+    }
+    body {
+      margin: 0;
+      padding: 32px 20px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.55;
+    }
+    main {
+      max-width: 680px;
+      margin: 0 auto;
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 20px;
+      padding: 28px;
+    }
+    h1 { margin-top: 0; font-size: 1.75rem; }
+    h2 { font-size: 1.15rem; margin-top: 24px; }
+    .badge {
+      display: inline-block;
+      background: #EFE9DD;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 4px 12px;
+      font-size: 0.85rem;
+      color: var(--mute);
+      margin-bottom: 12px;
+    }
+    .note {
+      background: #F6F3EC;
+      border-left: 3px solid var(--accent);
+      padding: 12px 14px;
+      border-radius: 8px;
+      font-size: 0.95rem;
+      color: var(--mute);
+    }
+    code {
+      background: #EFE9DD;
+      padding: 2px 6px;
+      border-radius: 4px;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <span class="badge">DRAFT — Publisher URL &amp; Email Pending Legal Review</span>
+    <h1>Delete Your MediRem Account &amp; Data</h1>
+    <p>
+      MediRem stores your medicines and dose history on your device by default.
+      If you opted into <strong>Cloud Sync / Family Circle</strong>, you can permanently
+      delete your cloud account and synced data either inside the app or by requesting deletion below.
+    </p>
+
+    <h2>Option 1 — Delete Directly Inside the App (Immediate)</h2>
+    <ol>
+      <li>Open <strong>MediRem</strong> on your phone.</li>
+      <li>Go to <strong>Settings &rarr; Family &amp; Cloud Sync</strong> and sign out or delete/leave your Circle.</li>
+      <li>To erase all encrypted on-device data and encryption keys, go to <strong>Settings &rarr; Backup &amp; Data &rarr; Delete all my data</strong>.</li>
+    </ol>
+
+    <h2>Option 2 — Request Cloud Account Deletion Online</h2>
+    <p>
+      If you no longer have access to your device, email
+      <a href="mailto:support@medirem.example?subject=MediRem%20Account%20Deletion%20Request">support@medirem.example</a>
+      from the email address linked to your MediRem Cloud Sync account with the subject
+      <code>MediRem Account Deletion Request</code>.
+    </p>
+
+    <div class="note">
+      <strong>What is deleted:</strong> Your Firebase Authentication account, your personal Circle membership, and (if you are the sole owner of a Circle) all synced medicine schedules and dose snapshots in that Circle. Local-only data resides exclusively on your physical device and can be wiped by uninstalling the app or using <em>Delete all my data</em>.
+    </div>
+  </main>
+</body>
+</html>
+

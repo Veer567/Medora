@@ -1,108 +1,86 @@
 # MediRem 2.0
 
-> A calm, reliable medication companion built around one idea: **the app is a pill organizer tray.**
-
-[![MediRem CI](https://github.com/vir/medirem/actions/workflows/ci.yml/badge.svg)](https://github.com/vir/medirem/actions/workflows/ci.yml)
+A calm, local-first medication reminder app modeled after a physical **4-compartment pillbox** (`Morning`, `Afternoon`, `Evening`, `Night`) for yourself and the people you care for. Built with Flutter, Drift + SQLCipher (`sqlite3mc`), Riverpod, `go_router`, on-device ML Kit OCR, and optional Firebase Family Cloud Sync.
 
 ---
 
-## 1. Overview
+## Features
 
-MediRem is an Android-first, iOS-second Flutter application designed to make medication adherence effortless, intuitive, and reassuring.
-
-### Core Product Principles
-1. **The tray is the mental model**: The screen maps directly to the familiar morning, afternoon, evening, and night compartments of a physical pill organizer tray.
-2. **Local-first source of truth**: Health data stays securely on the user's device in an encrypted database. No cloud account is required for full functionality.
-3. **Guest mode by default**: Sign-in is only requested when linking family members or remote caregivers.
-4. **Reliability beats everything**: Scheduled reminders must ring on time regardless of app state, device reboot, or aggressive OEM battery optimizers.
-5. **No brand colour**: The UI resembles paper and ink; colour is reserved exclusively for the medicines' own pill swatches and clear status signals.
-6. **Tool, not medical advice**: MediRem never suggests medical verdicts or tells patients what to do with missed doses; it directs them to consult their doctor or pharmacist.
+- **Today & Week Pillbox Tray:** Live 4-slot tray with animated compartment lids, celebratory tray clack sound (optional, ambient mix), bulk **Take whole slot / Take all** actions, undo, snooze, skip, and per-dose refill decrements.
+- **Reminders & Lock-Screen Privacy:** Local scheduled notifications carrying opaque dose IDs only, snooze/taken notification actions, refill alerts, and default-ON lock-screen name hiding (`"Your next pill"`).
+- **On-Device Prescription Scan:** Camera preview + Google ML Kit Text Recognition (`google_mlkit_text_recognition`) parsed locally into editable medicine drafts — images stay strictly on-device.
+- **Insights, History & Doctor PDF:** 7-day / 30-day adherence calendar, streak counter, and one-tap sharable Doctor Summary PDF (`pdf`, `printing`).
+- **Refill Finder & Local Backups:** Optional coarse-location lookup against OpenStreetMap Overpass API, offline JSON export, and passphrase-encrypted `.medirembak` backups (AES-256-GCM + Argon2/PBKDF2 via `cryptography`).
+- **Optional Family Mode (Cloud Sync):** Strictly opt-in Firebase Auth + Google Sign-In + Firestore Circle sharing with caregiver permissions and Firestore security rules (`firestore.rules`).
+- **Home-Screen Widget (Android):** Next-dose home-screen widget (`home_widget`) with 1-tap **Taken** background callback and multi-person switcher, respecting lock-screen privacy.
+- **Languages:** English (`en`), Hindi (`hi` — हिन्दी), and Gujarati (`gu` — ગુજરાતી), selectable in **Settings → Appearance → Language**.
+- **Security & Privacy Controls:** SQLCipher database encryption with keys stored in OS keystore (`flutter_secure_storage`), optional biometric app lock (`local_auth`), cleartext traffic disabled, `allowBackup="false"`, zero third-party analytics/ad SDKs, and full in-app data wipe.
 
 ---
 
-## 2. Architecture
+## Architecture
 
-MediRem follows a strict **Feature-First Architecture** with Flutter Riverpod for reactive state management and GoRouter for declarative routing.
+```mermaid
+flowchart TB
+  UI["Presentation Layer\nToday · Week · Medicines · Insights · Family · Settings\nThemeExtension (Light/Dark) · AppLocalizations (en/hi/gu)"]
+  State["State & Routing\nflutter_riverpod · go_router"]
+  Repos["Domain & Lifecycle Services\nMedicineLifecycleService · DoseRepository\nNotificationService · HomeWidgetService\nPrescriptionParser · DoctorReportService"]
+  Local["Encrypted Local Store\nDrift + sqlite3mc (SQLCipher)\nKeys in Android Keystore / iOS Keychain"]
+  Native["Native & Device APIs\nAndroid AppWidget · Local Notifications\nCamera + ML Kit OCR · LocalAuth Biometrics"]
+  OptCloud["Strictly Opt-In Network\nFirebase Auth/Firestore/Functions (Family Sync)\nOverpass API HTTPS (Pharmacy Finder)"]
 
-```
-lib/
-├── app.dart                     # App entry point (MediRemApp, theme, routerConfig)
-├── main.dart                    # main() initialization, logging setup, ProviderScope
-├── core/                        # Cross-cutting foundational modules
-│   ├── constants/               # Centralized constants (AppConstants.appDisplayName)
-│   ├── logging/                 # PII-safe AppLogger (no-op in release builds)
-│   ├── routing/                 # GoRouter route declarations & navigation
-│   └── theme/                   # ThemeExtensions, tokens, typography (Phase 1)
-├── data/                        # Local database & repository interfaces (Phase 2)
-│   ├── database/                # SQLCipher encrypted Drift database
-│   ├── models/                  # Person, Medicine, Schedule, DoseEvent
-│   └── repositories/            # Data repositories
-└── features/                    # Feature-first domain modules
-    ├── today/                   # Today Tray signature view (Day & Week views)
-    ├── medicines/               # Medicine cabinet, dosage forms, stock tracker
-    ├── reminders/               # Local notifications, exact alarms, boot receivers
-    └── settings/                # Preferences, people on this phone, encrypted backup
+  UI --> State --> Repos
+  Repos --> Local
+  Repos --> Native
+  Repos -. "Only when user opts in" .-> OptCloud
 ```
 
 ---
 
-## 3. Getting Started
+## Getting Started
 
 ### Prerequisites
-- **Flutter SDK**: `^3.41.6` (Channel stable)
-- **Dart SDK**: `^3.11.4`
-- **Java**: JDK 17
-- **Android SDK**: API level 34+
 
-### Running the App
-```bash
-# Get dependencies
-flutter pub get
+- Flutter stable SDK (Dart `^3.11.4`)
+- Android SDK / Java 21 (AGP 9.x)
+- Node.js 20 + Firebase CLI (only if running Cloud Functions / Firestore Security Rules emulator tests)
 
-# Run static analysis
-flutter analyze --fatal-infos
+### Local Setup
 
-# Run unit and widget tests
-flutter test
-
-# Run app in debug mode
-flutter run
-```
-
-### Building Obfuscated Release APK
-```bash
-flutter build apk --release --obfuscate --split-debug-info=build/app/outputs/symbols
-```
-
----
-
-## 4. Security & Privacy Notes
-
-MediRem is built from Day 1 with strict health data protection standards:
-
-- **Zero Repo Secrets**: No API keys, keystores, or real `.env` files in git. CI scans all commits using Gitleaks.
-- **Data at Rest Encryption**: Database keys are generated on first launch and stored in the platform hardware keystore (Android Keystore / iOS Keychain).
-- **Android Hardening**:
-  - `android:allowBackup="false"` to prevent unauthorized ADB / cloud backup extraction.
-  - Network Security Config disables cleartext HTTP across all endpoints (`cleartextTrafficPermitted="false"`).
-  - R8 code shrinking and resource minification enabled on release builds.
-  - Exported components strictly audited.
-- **PII-Safe Logging**: Health data, dosages, names, and tokens are prohibited from system logs. `AppLogger` is sanitized and no-ops in release mode.
-- **Lock Screen Privacy**: Notification payloads carry opaque IDs only. Default setting hides medicine names when the phone is locked.
+1. Install dependencies & generate localization / Drift code:
+   ```bash
+   flutter pub get
+   flutter gen-l10n
+   ```
+2. Run formatting, strict analysis, and tests:
+   ```bash
+   dart format --output=none --set-exit-if-changed .
+   flutter analyze --fatal-infos
+   flutter test
+   ```
+3. *(Optional)* Enable Firebase Cloud Sync locally by placing your untracked `google-services.json` in `android/app/` (never commit it; `android/app/build.gradle.kts` applies the Google Services Gradle plugin automatically when present).
+4. *(Release Signing)* Copy `android/key.properties.example` to `android/key.properties` and point it at your untracked keystore (gitignored).
+5. Build an obfuscated Release APK with R8 shrinking:
+   ```bash
+   flutter build apk --release --obfuscate --split-debug-info=build/app/outputs/symbols
+   ```
 
 ---
 
-## 5. Development Phases
+## Design Decisions
 
-- [x] **Phase 0**: Project foundation, guardrails, security baseline, CI, and strict linter
-- [ ] **Phase 1**: Design system (theme tokens, Fraunces/DM Sans fonts, PillView, component gallery)
-- [ ] **Phase 2**: Encrypted local data layer (Drift + SQLCipher, Person, Medicine, DoseEvent)
-- [ ] **Phase 3**: Reliable reminders (timezone-aware exact alarms, background handlers, boot resilience)
-- [ ] **Phase 4**: Today screen (4-compartment tray, lid drop motion, pill fall, clack sound)
-- [ ] **Phase 5**: Medicines tab, add/edit sheet, 3-step onboarding, encrypted backup/restore
-- [ ] **Phase 6**: Week view grid & 6-day refill ritual
-- [ ] **Phase 7**: Insights (14-day history grid, miss pattern detection, doctor PDF export)
-- [ ] **Phase 8**: Pharmacy finder & bundled Indian medicine database
-- [ ] **Phase 9**: Camera prescription scan (on-device OCR & duplicate check)
-- [ ] **Phase 10**: Optional family linking (Firebase Auth/Firestore view-only live tray)
-- [ ] **Phase 11**: Home screen widget, localization (EN/HI/GU), release hardening
+- **Local-First Encrypted Storage over Cloud-Required Backend:** Medication adherence logs and schedules live in an on-device SQLCipher database keyed from Android Keystore / iOS Keychain (`flutter_secure_storage`). The app remains 100% functional without creating an account; Firebase Cloud Sync is isolated behind an explicit user opt-in.
+- **Physical Pillbox Mental Model:** Instead of an endless vertical list of timestamps, doses map deterministically into four daily compartments (`Morning`, `Afternoon`, `Evening`, `Night`) via `SlotCalculator`, keeping the home view scannable even at 200% system font scale.
+- **Zero-PII Notification & Widget Payloads:** Scheduled notification intents carry only opaque integer IDs (`doseId` / `slot`), and both notifications and Android home-screen widgets respect `lockScreenPrivacy` (default ON) before rendering medicine or person names.
+- **Strict Permission Minimization:** `USE_EXACT_ALARM` is removed from the merged Android manifest via `tools:node="remove"` in favor of user-grantable `SCHEDULE_EXACT_ALARM` with an automatic inexact fallback; location uses `ACCESS_COARSE_LOCATION` only on-demand in Nearby Pharmacies.
+
+---
+
+## Legal & Store Documentation (Drafts)
+
+Engineering drafts prepared for qualified legal review prior to public distribution live in [`docs/legal/`](docs/legal/):
+
+- [`docs/legal/PRIVACY_POLICY_DRAFT.md`](docs/legal/PRIVACY_POLICY_DRAFT.md)
+- [`docs/legal/TERMS_OF_USE_DRAFT.md`](docs/legal/TERMS_OF_USE_DRAFT.md)
+- [`docs/legal/STORE_PRIVACY_AND_DATA_SAFETY.md`](docs/legal/STORE_PRIVACY_AND_DATA_SAFETY.md)
+- [`docs/legal/account-deletion.html`](docs/legal/account-deletion.html)

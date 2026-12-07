@@ -51,6 +51,7 @@ app.*.map.json
 *.key
 *.keystore
 *.jks
+android/key.properties
 *.p12
 *.cer
 *.der

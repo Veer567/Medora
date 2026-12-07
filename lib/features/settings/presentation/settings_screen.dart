@@ -12,6 +12,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../../core/constants/app_constants.dart';
 import '../../../core/formatting/time_formatter.dart';
+import '../../../core/l10n/locale_provider.dart';
 import '../../../core/platform/external_links.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../core/theme/medirem_theme_tokens.dart';
@@ -1250,6 +1251,21 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           onSelect: (String v) => ref
               .read(settingsRepositoryProvider)
               .setTimeFormat(TimeFormatPreference.fromStorage(v)),
+        ),
+        Divider(height: 1, color: tokens.line),
+        _segmentRow(
+          context,
+          title: 'Language',
+          options: const <(String, String)>[
+            ('system', 'System'),
+            ('en', 'English'),
+            ('hi', 'हिन्दी'),
+            ('gu', 'ગુજરાતી'),
+          ],
+          current: ref.watch(appLanguageProvider).code,
+          onSelect: (String v) => ref
+              .read(appLanguageProvider.notifier)
+              .select(AppLanguage.fromCode(v)),
         ),
         Divider(height: 1, color: tokens.line),
         _switchRow(

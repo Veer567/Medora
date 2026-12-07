@@ -140,23 +140,25 @@ class _WeekTrayViewState extends State<WeekTrayView>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        Container(
-          margin: const EdgeInsets.fromLTRB(14, 14, 14, 0),
-          padding: const EdgeInsets.all(8),
-          decoration: BoxDecoration(
-            color: tokens.tray,
-            borderRadius: BorderRadius.circular(tokens.radiusTray),
-            border: Border.all(color: tokens.line, width: tokens.borderWidth),
-          ),
-          child: Column(
-            children: <Widget>[
-              _buildDayHeaders(tokens, view.days),
-              const SizedBox(height: 5),
-              for (int slotIndex = 0; slotIndex < 4; slotIndex++) ...<Widget>[
-                if (slotIndex > 0) const SizedBox(height: 5),
-                _buildSlotRow(tokens, view.days, slotIndex),
+        RepaintBoundary(
+          child: Container(
+            margin: const EdgeInsets.fromLTRB(14, 14, 14, 0),
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: tokens.tray,
+              borderRadius: BorderRadius.circular(tokens.radiusTray),
+              border: Border.all(color: tokens.line, width: tokens.borderWidth),
+            ),
+            child: Column(
+              children: <Widget>[
+                _buildDayHeaders(tokens, view.days),
+                const SizedBox(height: 5),
+                for (int slotIndex = 0; slotIndex < 4; slotIndex++) ...<Widget>[
+                  if (slotIndex > 0) const SizedBox(height: 5),
+                  _buildSlotRow(tokens, view.days, slotIndex),
+                ],
               ],
-            ],
+            ),
           ),
         ),
         _buildStatusCard(context, tokens, view),
