@@ -20,7 +20,7 @@ import '../../../today/application/today_providers.dart';
 import 'backup_restore_sheets.dart';
 
 const String kMedicalDisclaimerText =
-    'MediRem is a reminder tool. It doesn\'t give medical advice, doesn\'t diagnose anything and never tells you what dose to take. Always follow your doctor\'s or pharmacist\'s instructions.';
+    'Medora is a reminder tool. It doesn\'t give medical advice, doesn\'t diagnose anything and never tells you what dose to take. Always follow your doctor\'s or pharmacist\'s instructions.';
 
 Future<void> showSettingsInfoSheet(
   BuildContext context, {
@@ -73,9 +73,9 @@ Future<void> showBatteryReliabilitySheet(BuildContext context) {
     title: 'Keep reminders reliable',
     body:
         'On some phones (Xiaomi, Oppo, Samsung and others), battery saving can stop reminders.\n\n'
-        '1. Open your phone\'s battery settings for MediRem.\n'
+        '1. Open your phone\'s battery settings for Medora.\n'
         '2. Choose "No restrictions" or "Unrestricted".\n'
-        '3. If your phone has an "Autostart" switch, turn it on for MediRem.',
+        '3. If your phone has an "Autostart" switch, turn it on for Medora.',
     actionLabel: 'Open battery settings',
     onAction: () =>
         AppSettings.openAppSettings(type: AppSettingsType.batteryOptimization),
@@ -87,7 +87,7 @@ Future<void> showDndGuideSheet(BuildContext context) {
     context,
     title: 'Do Not Disturb',
     body:
-        'MediRem reminders follow your phone\'s Do Not Disturb rules. To hear them while it is on, allow MediRem in your Do Not Disturb exceptions, or choose a mode that allows alarms and notifications from the apps you pick. MediRem does not ask for special system access in v1.',
+        'Medora reminders follow your phone\'s Do Not Disturb rules. To hear them while it is on, allow Medora in your Do Not Disturb exceptions, or choose a mode that allows alarms and notifications from the apps you pick. Medora does not ask for special system access in v1.',
     actionLabel: 'Open notification settings',
     onAction: () =>
         AppSettings.openAppSettings(type: AppSettingsType.notification),

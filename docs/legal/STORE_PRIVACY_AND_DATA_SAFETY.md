@@ -1,6 +1,6 @@
 # Store Privacy Disclosures Draft (Google Play Data Safety & Apple App Store Privacy)
 
-> **IMPORTANT NOTICE:** Engineering mapping based strictly on implemented MediRem 2.0 features. Must be verified against the publisher's Google Play Console / App Store Connect legal entity, Firebase project configuration, and reviewed by legal counsel before submission.
+> **IMPORTANT NOTICE:** Engineering mapping based strictly on implemented Medora features. Must be verified against the publisher's Google Play Console / App Store Connect legal entity, Firebase project configuration, and reviewed by legal counsel before submission.
 
 ---
 

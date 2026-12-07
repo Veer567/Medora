@@ -394,7 +394,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
         ),
         const SizedBox(height: 10),
         Text(
-          'MediRem works like the box on your shelf. Fill it, open the right lid, take your pills.',
+          'Medora works like the box on your shelf. Fill it, open the right lid, take your pills.',
           style: AppTypography.body(tokens).copyWith(color: tokens.mute),
         ),
         const SizedBox(height: 20),

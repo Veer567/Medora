@@ -1,6 +1,6 @@
 {
   "@@locale": "en",
-  "appName": "MediRem",
+  "appName": "Medora",
   "navToday": "Today",
   "navMedicines": "Medicines",
   "navInsights": "Insights",
@@ -50,7 +50,7 @@
   "languageHindi": "हिन्दी (Hindi)",
   "languageGujarati": "ગુજરાતી (Gujarati)",
   "medicalDisclaimerTitle": "Medical disclaimer",
-  "medicalDisclaimerBody": "MediRem is a reminder tool. It doesn't give medical advice, doesn't diagnose anything and never tells you what dose to take. Always follow your doctor's or pharmacist's instructions.",
+  "medicalDisclaimerBody": "Medora is a reminder tool. It doesn't give medical advice, doesn't diagnose anything and never tells you what dose to take. Always follow your doctor's or pharmacist's instructions.",
   "widgetNextPrefix": "Next · {time}",
   "@widgetNextPrefix": {
     "placeholders": {

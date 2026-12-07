@@ -171,7 +171,7 @@ void main() {
 
       expect(pdfGateway.sharedBytes, isNotNull);
       expect(String.fromCharCodes(pdfGateway.sharedBytes!.take(5)), '%PDF-');
-      expect(pdfGateway.sharedFilename, 'medirem-report-me-2026-11-23.pdf');
+      expect(pdfGateway.sharedFilename, 'medora-report-me-2026-11-23.pdf');
 
       // Tap Day 4 (10 days ago, older than 7 days) -> read-only explanation.
       await tester.ensureVisible(

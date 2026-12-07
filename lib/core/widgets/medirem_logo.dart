@@ -44,7 +44,7 @@ class MediRemLogo extends StatelessWidget {
         capsuleIcon,
         const SizedBox(width: 8.0),
         Text(
-          'MediRem',
+          'Medora',
           style: TextStyle(
             fontFamily: AppTypography.fontFraunces,
             fontWeight: FontWeight.w700,

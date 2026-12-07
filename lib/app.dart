@@ -248,7 +248,7 @@ class _AppLockOverlay extends StatelessWidget {
                   const MediRemLogo(),
                   const SizedBox(height: 24),
                   Text(
-                    'MediRem is locked',
+                    'Medora is locked',
                     style: AppTypography.serifHeader(tokens),
                   ),
                   const SizedBox(height: 8),

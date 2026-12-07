@@ -1,6 +1,6 @@
 {
   "@@locale": "gu",
-  "appName": "MediRem",
+  "appName": "Medora",
   "navToday": "આજે",
   "navMedicines": "દવાઓ",
   "navInsights": "માહિતી",
@@ -29,7 +29,7 @@
   "languageHindi": "हिन्दी",
   "languageGujarati": "ગુજરાતી",
   "medicalDisclaimerTitle": "તબીબી સૂચના",
-  "medicalDisclaimerBody": "MediRem ફક્ત એક રિમાઇન્ડર સાધન છે. તે કોઈ તબીબી સલાહ આપતું નથી, કોઈ રોગનું નિદાન કરતું નથી અને કેટલી માત્રા લેવી તે કહેતું નથી. હંમેશા તમારા ડૉક્ટર અથવા ફાર્માસિસ્ટની સૂચનાનું પાલન કરો.",
+  "medicalDisclaimerBody": "Medora ફક્ત એક રિમાઇન્ડર સાધન છે. તે કોઈ તબીબી સલાહ આપતું નથી, કોઈ રોગનું નિદાન કરતું નથી અને કેટલી માત્રા લેવી તે કહેતું નથી. હંમેશા તમારા ડૉક્ટર અથવા ફાર્માસિસ્ટની સૂચનાનું પાલન કરો.",
   "widgetNextPrefix": "આગલી · {time}",
   "widgetHiddenMedicineName": "તમારી આગલી દવા",
   "widgetAllCaughtUp": "આજની બધી દવાઓ લેવાઈ ગઈ",

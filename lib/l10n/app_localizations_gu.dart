@@ -9,7 +9,7 @@ class AppLocalizationsGu extends AppLocalizations {
   AppLocalizationsGu([String locale = 'gu']) : super(locale);
 
   @override
-  String get appName => 'MediRem';
+  String get appName => 'Medora';
 
   @override
   String get navToday => 'આજે';
@@ -103,7 +103,7 @@ class AppLocalizationsGu extends AppLocalizations {
 
   @override
   String get medicalDisclaimerBody =>
-      'MediRem ફક્ત એક રિમાઇન્ડર સાધન છે. તે કોઈ તબીબી સલાહ આપતું નથી, કોઈ રોગનું નિદાન કરતું નથી અને કેટલી માત્રા લેવી તે કહેતું નથી. હંમેશા તમારા ડૉક્ટર અથવા ફાર્માસિસ્ટની સૂચનાનું પાલન કરો.';
+      'Medora ફક્ત એક રિમાઇન્ડર સાધન છે. તે કોઈ તબીબી સલાહ આપતું નથી, કોઈ રોગનું નિદાન કરતું નથી અને કેટલી માત્રા લેવી તે કહેતું નથી. હંમેશા તમારા ડૉક્ટર અથવા ફાર્માસિસ્ટની સૂચનાનું પાલન કરો.';
 
   @override
   String widgetNextPrefix(String time) {

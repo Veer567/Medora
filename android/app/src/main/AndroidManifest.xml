@@ -98,7 +98,7 @@
         <receiver
             android:name=".MediRemWidgetProvider"
             android:exported="true"
-            android:label="MediRem Next Dose">
+            android:label="Medora Next Dose">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>

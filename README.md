@@ -1,4 +1,4 @@
-# MediRem 2.0
+# Medora
 
 A calm, local-first medication reminder app modeled after a physical **4-compartment pillbox** (`Morning`, `Afternoon`, `Evening`, `Night`) for yourself and the people you care for. Built with Flutter, Drift + SQLCipher (`sqlite3mc`), Riverpod, `go_router`, on-device ML Kit OCR, and optional Firebase Family Cloud Sync.
 

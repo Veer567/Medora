@@ -137,7 +137,7 @@ class HomeWidgetSnapshot {
       return HomeWidgetSnapshot(
         nextLabel: anyToday ? 'All caught up today' : 'No doses scheduled',
         titleLabel: hideNames
-            ? 'MediRem'
+            ? 'Medora'
             : (anyToday ? 'Today\'s tray is done' : 'Tap to add medicines'),
         pillColorHex: '#2F7D4F',
         doseIdsCsv: '',

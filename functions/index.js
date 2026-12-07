@@ -215,7 +215,7 @@ exports.deleteAccountAndCloudData = onCall(async (request) => {
           tokens,
           notification: {
             title: "Family link ended",
-            body: "A linked family member deleted their MediRem account.",
+            body: "A linked family member deleted their Medora account.",
           },
           data: { kind: "link_ended" },
         });

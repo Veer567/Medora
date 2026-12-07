@@ -118,7 +118,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   bool _notifAllowed = true;
   bool _exactAllowed = true;
   bool _batteryUnrestricted = true;
-  String _versionLabel = 'MediRem 2.0.0 (1)';
+  String _versionLabel = 'Medora 2.0.0 (1)';
   String _shortVersionLabel = 'Version 2.0.0';
 
   _SettingsPage _page = _SettingsPage.home;
@@ -156,7 +156,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       final PackageInfo pkg = await PackageInfo.fromPlatform();
       if (mounted && pkg.version.isNotEmpty) {
         setState(() {
-          _versionLabel = 'MediRem ${pkg.version} (${pkg.buildNumber})';
+          _versionLabel = 'Medora ${pkg.version} (${pkg.buildNumber})';
           _shortVersionLabel = 'Version ${pkg.version}';
         });
       }
@@ -563,9 +563,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     required bool batteryUnrestricted,
   }) {
     final String reason = !notifAllowed
-        ? 'Notifications are turned off for MediRem.'
+        ? 'Notifications are turned off for Medora.'
         : !exactAllowed
-        ? '"Alarms & reminders" is turned off for MediRem.'
+        ? '"Alarms & reminders" is turned off for Medora.'
         : 'Battery saving may delay reminders on this phone.';
     return Material(
       color: tokens.card,
@@ -1139,7 +1139,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         Padding(
           padding: const EdgeInsets.only(top: 6),
           child: Text(
-            'One app lock covers everyone on this phone. When names are hidden, a locked phone shows "MediRem: time for a dose".',
+            'One app lock covers everyone on this phone. When names are hidden, a locked phone shows "Medora: time for a dose".',
             style: AppTypography.small(tokens),
           ),
         ),
@@ -1336,7 +1336,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 await composeEmail(
                   links: ref.read(externalLinksGatewayProvider),
                   toEmail: AppConstants.supportEmail,
-                  subject: 'MediRem feedback',
+                  subject: 'Medora feedback',
                   body: '',
                 );
               },
@@ -1344,12 +1344,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             Divider(height: 1, color: tokens.line),
             _navRow(
               context,
-              title: 'Rate MediRem',
+              title: 'Rate Medora',
               onTap: () => showSettingsInfoSheet(
                 context,
-                title: 'Rate MediRem',
+                title: 'Rate Medora',
                 body:
-                    'Store listing links open once MediRem is published on Google Play and the App Store.',
+                    'Store listing links open once Medora is published on Google Play and the App Store.',
               ),
             ),
             Divider(height: 1, color: tokens.line),
@@ -1359,7 +1359,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               onTap: () => SharePlus.instance.share(
                 ShareParams(
                   text:
-                      'Try MediRem — a quiet, private pill-box reminder on your phone.',
+                      'Try Medora — a quiet, private pill-box reminder on your phone.',
                 ),
               ),
             ),
@@ -1371,12 +1371,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           children: <Widget>[
             _navRow(
               context,
-              title: 'About MediRem',
+              title: 'About Medora',
               onTap: () => showSettingsInfoSheet(
                 context,
-                title: 'About MediRem',
+                title: 'About Medora',
                 body:
-                    'MediRem is a pill organizer for your pocket: open the right compartment, take your pills, close the lid. Your data stays on your phone, encrypted, unless you choose to back it up or link family.\n\n$_versionLabel',
+                    'Medora is a pill organizer for your pocket: open the right compartment, take your pills, close the lid. Your data stays on your phone, encrypted, unless you choose to back it up or link family.\n\n$_versionLabel',
               ),
             ),
             Divider(height: 1, color: tokens.line),
@@ -1397,7 +1397,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 context,
                 title: 'Privacy policy (draft)',
                 body:
-                    'MediRem keeps your medicines, schedules, and dose history encrypted on your phone. Nothing is sent to third-party analytics or advertisers. Hosted policy URL and legal review will be finalized before store release.',
+                    'Medora keeps your medicines, schedules, and dose history encrypted on your phone. Nothing is sent to third-party analytics or advertisers. Hosted policy URL and legal review will be finalized before store release.',
               ),
             ),
             Divider(height: 1, color: tokens.line),
@@ -1569,7 +1569,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               pillShape: PillShape.capsule,
               title: 'Amlodipine 5 mg',
               subtitle:
-                  'MediRem · ${_fmtHm('13:30', now: now, timeFormat: timeFormat, sys24: sys24)} · Your pill',
+                  'Medora · ${_fmtHm('13:30', now: now, timeFormat: timeFormat, sys24: sys24)} · Your pill',
               reducedMotion: reducedMotion,
             ),
           ),
@@ -1583,7 +1583,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               pillShape: PillShape.capsule,
               title: 'Amlodipine: about 4 days left',
               subtitle:
-                  'MediRem · ${_fmtHm(refillAtHm, now: now, timeFormat: timeFormat, sys24: sys24)} · Refill',
+                  'Medora · ${_fmtHm(refillAtHm, now: now, timeFormat: timeFormat, sys24: sys24)} · Refill',
               reducedMotion: reducedMotion,
             ),
           ),

@@ -63,7 +63,7 @@ void main() {
     ) async {
       await tester.pumpWidget(wrapWidget(const MediRemLogo()));
 
-      expect(find.text('MediRem'), findsOneWidget);
+      expect(find.text('Medora'), findsOneWidget);
     });
 
     testWidgets('ScanCapsuleButton renders and responds to tap', (

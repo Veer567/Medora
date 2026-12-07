@@ -65,7 +65,7 @@ class _SettingsAccountSectionState
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           Text(
-            'You\'re using MediRem as a guest',
+            'You\'re using Medora as a guest',
             style: AppTypography.bodyBold(tokens),
           ),
           const SizedBox(height: 4),

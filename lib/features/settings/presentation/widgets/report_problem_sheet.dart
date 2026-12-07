@@ -197,7 +197,7 @@ class _ReportProblemSheetBodyState extends State<_ReportProblemSheetBody> {
     final bool launched = await composeEmail(
       links: widget.ref.read(externalLinksGatewayProvider),
       toEmail: AppConstants.supportEmail,
-      subject: 'MediRem problem: $category',
+      subject: 'Medora problem: $category',
       body: body.toString(),
     );
     if (!mounted) return;

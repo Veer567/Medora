@@ -118,7 +118,7 @@ class _RemindersScreenState extends ConsumerState<RemindersScreen>
       pillColor: color,
       pillShape: shape,
       title: title,
-      subtitle: 'MediRem · now · Your $previewTime pill',
+      subtitle: 'Medora · now · Your $previewTime pill',
     );
   }
 
@@ -258,7 +258,7 @@ class _RemindersScreenState extends ConsumerState<RemindersScreen>
                 Text(
                   'Some phones (Xiaomi, Oppo, Realme, Samsung) stop background '
                   'apps aggressively, which can delay or drop reminders. If '
-                  'reminders are unreliable, set MediRem battery usage to '
+                  'reminders are unreliable, set Medora battery usage to '
                   '"Unrestricted" (or "No restrictions") and enable Autostart.',
                   style: AppTypography.small(tokens),
                 ),
@@ -283,8 +283,8 @@ class _RemindersScreenState extends ConsumerState<RemindersScreen>
                 Text('Do Not Disturb', style: AppTypography.bodyBold(tokens)),
                 const SizedBox(height: 4),
                 Text(
-                  'MediRem reminders follow your phone\'s Do Not Disturb rules. '
-                  'To hear them while it is on, allow MediRem in your Do Not '
+                  'Medora reminders follow your phone\'s Do Not Disturb rules. '
+                  'To hear them while it is on, allow Medora in your Do Not '
                   'Disturb exceptions in system notification settings.',
                   style: AppTypography.small(tokens),
                 ),

@@ -103,7 +103,7 @@ abstract class AppLocalizations {
   /// No description provided for @appName.
   ///
   /// In en, this message translates to:
-  /// **'MediRem'**
+  /// **'Medora'**
   String get appName;
 
   /// No description provided for @navToday.
@@ -277,7 +277,7 @@ abstract class AppLocalizations {
   /// No description provided for @medicalDisclaimerBody.
   ///
   /// In en, this message translates to:
-  /// **'MediRem is a reminder tool. It doesn\'t give medical advice, doesn\'t diagnose anything and never tells you what dose to take. Always follow your doctor\'s or pharmacist\'s instructions.'**
+  /// **'Medora is a reminder tool. It doesn\'t give medical advice, doesn\'t diagnose anything and never tells you what dose to take. Always follow your doctor\'s or pharmacist\'s instructions.'**
   String get medicalDisclaimerBody;
 
   /// No description provided for @widgetNextPrefix.

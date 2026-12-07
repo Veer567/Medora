@@ -1,6 +1,6 @@
 {
   "@@locale": "hi",
-  "appName": "MediRem",
+  "appName": "Medora",
   "navToday": "आज",
   "navMedicines": "दवाइयाँ",
   "navInsights": "रिपोर्ट",
@@ -29,7 +29,7 @@
   "languageHindi": "हिन्दी",
   "languageGujarati": "ગુજરાતી",
   "medicalDisclaimerTitle": "चिकित्सा सूचना",
-  "medicalDisclaimerBody": "MediRem केवल एक रिमाइंडर टूल है। यह कोई चिकित्सीय सलाह नहीं देता, न ही किसी बीमारी की पहचान करता है और न ही दवा की खुराक तय करता है। हमेशा अपने डॉक्टर या फ़ार्मासिस्ट के निर्देशों का पालन करें।",
+  "medicalDisclaimerBody": "Medora केवल एक रिमाइंडर टूल है। यह कोई चिकित्सीय सलाह नहीं देता, न ही किसी बीमारी की पहचान करता है और न ही दवा की खुराक तय करता है। हमेशा अपने डॉक्टर या फ़ार्मासिस्ट के निर्देशों का पालन करें।",
   "widgetNextPrefix": "अगली · {time}",
   "widgetHiddenMedicineName": "आपकी अगली दवाई",
   "widgetAllCaughtUp": "आज की सभी दवाइयाँ हो गईं",

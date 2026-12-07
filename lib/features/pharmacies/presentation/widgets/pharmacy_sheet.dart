@@ -249,8 +249,8 @@ class _NearbyPharmaciesSectionState
               const SizedBox(height: 4),
               Text(
                 permanent
-                    ? 'Location is permanently denied for MediRem. Enable "While using the app" in phone settings to see nearby pharmacies.'
-                    : 'Allow approximate location while using MediRem to look up nearby pharmacies. No medicine names leave this phone.',
+                    ? 'Location is permanently denied for Medora. Enable "While using the app" in phone settings to see nearby pharmacies.'
+                    : 'Allow approximate location while using Medora to look up nearby pharmacies. No medicine names leave this phone.',
                 style: AppTypography.small(tokens),
               ),
               const SizedBox(height: 10),

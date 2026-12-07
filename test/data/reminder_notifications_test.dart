@@ -140,8 +140,8 @@ void main() {
         lockScreenPrivacy: true,
         hideNamesInText: true,
       );
-      expect(c.title, 'MediRem');
-      expect(c.body, 'MediRem: time for a dose');
+      expect(c.title, 'Medora');
+      expect(c.body, 'Medora: time for a dose');
 
       final BuiltNotificationContent r = buildRefillNotificationContent(
         group: RefillNotificationGroup(
@@ -157,7 +157,7 @@ void main() {
         lockScreenPrivacy: true,
         hideNamesInText: true,
       );
-      expect(r.body, 'MediRem: a medicine is running low');
+      expect(r.body, 'Medora: a medicine is running low');
     });
   });
 

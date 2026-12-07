@@ -293,7 +293,7 @@ void main() {
           lockScreenPrivacy: true,
           hideNamesInText: true,
         );
-        expect(masked.title, 'MediRem');
+        expect(masked.title, 'Medora');
         expect(masked.body.contains('Mom'), isFalse);
 
         final visible = buildWeekRefillNotificationContent(

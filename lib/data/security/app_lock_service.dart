@@ -141,7 +141,7 @@ class AppLockController extends ChangeNotifier {
     notifyListeners();
     try {
       final bool ok = await _gateway.authenticate(
-        localizedReason: 'Unlock MediRem',
+        localizedReason: 'Unlock Medora',
       );
       if (ok) {
         _locked = false;

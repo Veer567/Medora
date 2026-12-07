@@ -92,7 +92,7 @@ class FirebaseFamilyGateway implements FamilyGateway {
     return AccountSession(
       uid: user.uid,
       displayName: (user.displayName ?? '').trim().isEmpty
-          ? 'MediRem User'
+          ? 'Medora User'
           : user.displayName!.trim(),
       email: (user.email ?? '').trim(),
       signedInAt: user.metadata.lastSignInTime,
@@ -149,9 +149,9 @@ class FirebaseFamilyGateway implements FamilyGateway {
       fcmToken = null;
     }
 
-    final String rawDisplay = (user.displayName ?? 'MediRem User').trim();
+    final String rawDisplay = (user.displayName ?? 'Medora User').trim();
     final String safeDisplay = rawDisplay.isEmpty
-        ? 'MediRem User'
+        ? 'Medora User'
         : rawDisplay.substring(0, min(40, rawDisplay.length));
     await _db.collection('users').doc(user.uid).set(<String, dynamic>{
       'displayName': safeDisplay,
@@ -172,14 +172,14 @@ class FirebaseFamilyGateway implements FamilyGateway {
           if (token != null && token.isNotEmpty) {
             await _db.collection('users').doc(current.uid).set(
               <String, dynamic>{
-                'displayName': (current.displayName ?? 'MediRem User')
+                'displayName': (current.displayName ?? 'Medora User')
                     .trim()
                     .padRight(1)
                     .substring(
                       0,
                       min(
                         40,
-                        (current.displayName ?? 'MediRem User').trim().length,
+                        (current.displayName ?? 'Medora User').trim().length,
                       ),
                     ),
                 'fcmTokens': FieldValue.arrayRemove(<String>[token]),

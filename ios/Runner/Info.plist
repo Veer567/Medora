@@ -7,7 +7,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>MediRem</string>
+	<string>Medora</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -15,7 +15,7 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>MediRem</string>
+	<string>Medora</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -67,11 +67,11 @@
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
 	<key>NSFaceIDUsageDescription</key>
-	<string>Unlock MediRem with Face ID or your device passcode.</string>
+	<string>Unlock Medora with Face ID or your device passcode.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>MediRem uses your approximate location only when you look up nearby pharmacies to refill your medicine.</string>
+	<string>Medora uses your approximate location only when you look up nearby pharmacies to refill your medicine.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>MediRem uses your camera only while scanning a prescription or medicine strip on this device. Images stay in memory and are never saved or uploaded.</string>
+	<string>Medora uses your camera only while scanning a prescription or medicine strip on this device. Images stay in memory and are never saved or uploaded.</string>
 	<key>LSApplicationQueriesSchemes</key>
 	<array>
 		<string>mailto</string>

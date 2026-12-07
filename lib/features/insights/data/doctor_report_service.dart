@@ -53,7 +53,7 @@ class _ReportFonts {
 /// §3.16, §3.19, §3.21). Never makes network calls or uploads health data.
 class DoctorReportService {
   static const String disclaimerText =
-      "MediRem is a reminder tool. It doesn't give medical advice, doesn't "
+      "Medora is a reminder tool. It doesn't give medical advice, doesn't "
       'diagnose anything and never tells you what dose to take. Always follow '
       "your doctor's or pharmacist's instructions.";
 
@@ -95,8 +95,8 @@ class DoctorReportService {
   }) async {
     final _ReportFonts fonts = await _loadFonts();
     final pw.Document doc = pw.Document(
-      title: 'MediRem 30-Day Adherence Report',
-      author: 'MediRem (On-Device)',
+      title: 'Medora 30-Day Adherence Report',
+      author: 'Medora (On-Device)',
     );
 
     final DateTime windowStart = summary.window30Days.isNotEmpty
@@ -177,8 +177,8 @@ class DoctorReportService {
         build: (pw.Context ctx) => <pw.Widget>[
           pw.Text(
             fonts.isUnicode
-                ? 'MediRem · 30-Day Adherence Report'
-                : 'MediRem - 30-Day Adherence Report',
+                ? 'Medora · 30-Day Adherence Report'
+                : 'Medora - 30-Day Adherence Report',
             style: pw.TextStyle(font: fonts.heading, fontSize: 20, color: ink),
           ),
           pw.SizedBox(height: 6),
@@ -420,7 +420,7 @@ class DoctorReportService {
         .replaceAll(RegExp(r'^-|-$'), '');
     final String dateKey = SlotCalculator.formatDateKey(now);
     final String filename =
-        'medirem-report-${slug.isEmpty ? 'tray' : slug}-$dateKey.pdf';
+        'medora-report-${slug.isEmpty ? 'tray' : slug}-$dateKey.pdf';
     await gateway.sharePdf(bytes: bytes, filename: filename);
   }
 }

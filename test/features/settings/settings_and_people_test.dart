@@ -101,7 +101,7 @@ void main() {
 
       // Home list
       expect(find.text('Settings'), findsOneWidget);
-      expect(find.text("You're using MediRem as a guest"), findsOneWidget);
+      expect(find.text("You're using Medora as a guest"), findsOneWidget);
       expect(find.text('Sign in with Google'), findsOneWidget);
       expect(find.text('Sign out'), findsNothing);
       expect(find.text('Delete account'), findsNothing);
@@ -161,7 +161,7 @@ void main() {
 
       expect(find.text('Reminders may be late'), findsOneWidget);
       expect(
-        find.text('"Alarms & reminders" is turned off for MediRem.'),
+        find.text('"Alarms & reminders" is turned off for Medora.'),
         findsOneWidget,
       );
       expect(find.text('Fix'), findsOneWidget);
@@ -260,7 +260,7 @@ void main() {
       expect(find.text('Load sample data'), findsNothing);
       expect(find.text('DEVELOPER (DEBUG BUILDS ONLY)'), findsNothing);
 
-      final Finder versionBtn = find.text('MediRem 2.0.0 (1)');
+      final Finder versionBtn = find.text('Medora 2.0.0 (1)');
       await tester.scrollUntilVisible(
         versionBtn,
         250,
@@ -306,7 +306,7 @@ void main() {
       await tester.pumpAndSettle();
       await _openSubPage(tester, 'Help and about');
 
-      final Finder versionBtnRelease = find.text('MediRem 2.0.0 (1)');
+      final Finder versionBtnRelease = find.text('Medora 2.0.0 (1)');
       await tester.ensureVisible(versionBtnRelease);
       for (int i = 0; i < 8; i++) {
         await tester.tap(versionBtnRelease);

@@ -40,7 +40,7 @@ void main() {
         pillColor: AppColors.pillBlue,
         pillShape: PillShape.capsule,
         title: 'Amlodipine 5 mg',
-        subtitle: 'MediRem · now · Your 1:30 PM pill',
+        subtitle: 'Medora · now · Your 1:30 PM pill',
         onTaken: () {},
         onSnooze: () {},
         onSkip: () {},

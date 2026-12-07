@@ -7,8 +7,8 @@ void main() {
       expect(AppConstants.applicationId, 'com.vir.medirem');
     });
 
-    test('display name is MediRem', () {
-      expect(AppConstants.appDisplayName, 'MediRem');
+    test('display name is Medora', () {
+      expect(AppConstants.appDisplayName, 'Medora');
     });
   });
 }

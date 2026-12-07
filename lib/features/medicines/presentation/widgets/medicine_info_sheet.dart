@@ -218,7 +218,7 @@ class _MedicineInfoSheetState extends ConsumerState<MedicineInfoSheet> {
             ),
             const SizedBox(height: 6),
             Text(
-              'MediRem keeps medicine lookups 100% offline on this phone, so uncommon brands may not appear. Check your label or ask your pharmacist or doctor.',
+              'Medora keeps medicine lookups 100% offline on this phone, so uncommon brands may not appear. Check your label or ask your pharmacist or doctor.',
               style: AppTypography.small(tokens),
               textAlign: TextAlign.center,
             ),

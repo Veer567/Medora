@@ -110,13 +110,13 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 200));
 
-    expect(find.text('MediRem is locked'), findsOneWidget);
+    expect(find.text('Medora is locked'), findsOneWidget);
     expect(find.text('Today'), findsNothing);
 
     await tester.tap(find.text('Unlock'));
     await tester.pumpAndSettle();
 
-    expect(find.text('MediRem is locked'), findsNothing);
+    expect(find.text('Medora is locked'), findsNothing);
     expect(find.text('Today'), findsWidgets);
 
     await tester.pumpWidget(const SizedBox());

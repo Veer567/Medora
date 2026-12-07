@@ -1,6 +1,6 @@
-# MediRem Privacy Policy (DRAFT — Requires Qualified Legal Review)
+# Medora Privacy Policy (DRAFT — Requires Qualified Legal Review)
 
-> **IMPORTANT NOTICE:** This document is an engineering draft aligned with MediRem 2.0's actual code and data flows. It does **not** constitute legal advice and does **not** assert statutory compliance under HIPAA, GDPR, India DPDP Act 2023, or any other jurisdiction. Have qualified legal counsel review, customize, and approve this document before publishing or listing the app on Google Play or the Apple App Store.
+> **IMPORTANT NOTICE:** This document is an engineering draft aligned with Medora's actual code and data flows. It does **not** constitute legal advice and does **not** assert statutory compliance under HIPAA, GDPR, India DPDP Act 2023, or any other jurisdiction. Have qualified legal counsel review, customize, and approve this document before publishing or listing the app on Google Play or the Apple App Store.
 
 **Last updated (Draft):** Phase 11  
 **Application ID:** `com.vir.medirem`
@@ -9,7 +9,7 @@
 
 ## 1. Overview & Local-First Design
 
-MediRem is designed as a **local-first medication reminder tool**. Your medicine list, schedules, dose history, stock counts, family profiles, and preferences are stored **on your device** in an encrypted SQLite database (SQLCipher). Database encryption keys are generated locally on your device and stored inside the operating system's secure keystore (Android Keystore / iOS Keychain).
+Medora is designed as a **local-first medication reminder tool**. Your medicine list, schedules, dose history, stock counts, family profiles, and preferences are stored **on your device** in an encrypted SQLite database (SQLCipher). Database encryption keys are generated locally on your device and stored inside the operating system's secure keystore (Android Keystore / iOS Keychain).
 
 We **do not** run third-party advertising networks, behavioral analytics SDKs, or telemetry trackers.
 
@@ -45,7 +45,7 @@ Depending on the features you choose to use, the app stores or processes:
 
 ## 5. Medical Disclaimer
 
-MediRem is a reminder tool. It does not give medical advice, does not diagnose anything, and never tells you what dose to take. Always follow your doctor's or pharmacist's instructions.
+Medora is a reminder tool. It does not give medical advice, does not diagnose anything, and never tells you what dose to take. Always follow your doctor's or pharmacist's instructions.
 
 ---
 

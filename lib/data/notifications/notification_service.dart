@@ -302,8 +302,8 @@ BuiltNotificationContent buildGroupNotificationContent({
 }) {
   if (lockScreenPrivacy && hideNamesInText) {
     return const BuiltNotificationContent(
-      title: 'MediRem',
-      body: 'MediRem: time for a dose',
+      title: 'Medora',
+      body: 'Medora: time for a dose',
     );
   }
 
@@ -354,8 +354,8 @@ BuiltNotificationContent buildRefillNotificationContent({
 }) {
   if (lockScreenPrivacy && hideNamesInText) {
     return const BuiltNotificationContent(
-      title: 'MediRem',
-      body: 'MediRem: a medicine is running low',
+      title: 'Medora',
+      body: 'Medora: a medicine is running low',
     );
   }
 
@@ -375,7 +375,7 @@ BuiltNotificationContent buildRefillNotificationContent({
         : 'about ${item.daysLeft} days left';
     return BuiltNotificationContent(
       title: '$who${item.medicine.name}: $status',
-      body: 'MediRem · $timeLabel · Refill',
+      body: 'Medora · $timeLabel · Refill',
     );
   }
 
@@ -402,7 +402,7 @@ BuiltNotificationContent buildWeekRefillNotificationContent({
 }) {
   if (lockScreenPrivacy && hideNamesInText) {
     return const BuiltNotificationContent(
-      title: 'MediRem',
+      title: 'Medora',
       body: 'Time to refill your weekly tray',
     );
   }
@@ -1136,7 +1136,7 @@ class NotificationService {
       id: ReminderConfig.devTestNotificationId,
       title: 'Test reminder',
       body:
-          'This is a MediRem test reminder (fires ~10s after the app is closed).',
+          'This is a Medora test reminder (fires ~10s after the app is closed).',
       scheduledDate: tz.TZDateTime.from(fireAt, tz.local),
       notificationDetails: NotificationDetails(
         android: AndroidNotificationDetails(

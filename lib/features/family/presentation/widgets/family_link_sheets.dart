@@ -218,7 +218,7 @@ class _CreateInviteSheetState extends ConsumerState<_CreateInviteSheet> {
                           onPressed: () => SharePlus.instance.share(
                             ShareParams(
                               text:
-                                  'Join my MediRem family link with invite code: ${_invite!.code}',
+                                  'Join my Medora family link with invite code: ${_invite!.code}',
                             ),
                           ),
                         ),
@@ -332,7 +332,7 @@ class _AcceptInviteSheetState extends ConsumerState<_AcceptInviteSheet> {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  'Type the code your family member shared from their MediRem app.',
+                  'Type the code your family member shared from their Medora app.',
                   style: AppTypography.small(tokens),
                 ),
                 const SizedBox(height: 14),

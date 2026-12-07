@@ -305,7 +305,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
       title: first != null
           ? '${first.medicine.name} ${first.medicine.strength}'.trim()
           : 'Amlodipine 5 mg',
-      subtitle: 'MediRem · now · Your $timeLabel pill',
+      subtitle: 'Medora · now · Your $timeLabel pill',
       reducedMotion: rm,
     );
   }
