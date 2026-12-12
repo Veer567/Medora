@@ -8,6 +8,7 @@ import 'package:medirem/data/database/app_database.dart';
 import 'package:medirem/data/repositories/slot_calculator.dart';
 import 'package:medirem/features/today/application/today_providers.dart';
 import 'package:medirem/features/today/presentation/today_screen.dart';
+import 'package:medirem/features/today/presentation/widgets/today_header.dart';
 
 final DateTime _now = DateTime(2026, 11, 23, 13, 30); // Monday afternoon
 
@@ -361,4 +362,52 @@ void main() {
 
     await _disposeTree(tester);
   });
+
+  testWidgets(
+    'TodayHeader trailing enlarge icon aligns flush to 20dp right margin',
+    (WidgetTester tester) async {
+      for (final ({Size size, double scale}) cfg
+          in <({Size size, double scale})>[
+            (size: const Size(412, 915), scale: 1.0),
+            (size: const Size(360, 800), scale: 2.0),
+          ]) {
+        tester.view.physicalSize = cfg.size;
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.lightTheme,
+            builder: (BuildContext ctx, Widget? child) => MediaQuery(
+              data: MediaQuery.of(
+                ctx,
+              ).copyWith(textScaler: TextScaler.linear(cfg.scale)),
+              child: child!,
+            ),
+            home: Scaffold(
+              body: TodayHeader(
+                dateLabel: 'Monday, 23 November',
+                title: 'Good afternoon',
+                subtitle: '1 pill left in today\'s tray',
+                simpleModeOn: false,
+                onSettings: () {},
+                onNearbyPharmacies: () {},
+                onToggleSimple: () {},
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final Rect headerRect = tester.getRect(find.byType(TodayHeader));
+        final Finder enlargeChip = find.ancestor(
+          of: find.text('Aa'),
+          matching: find.byType(GestureDetector),
+        );
+        final Rect enlargeRect = tester.getRect(enlargeChip.first);
+        expect(enlargeRect.right, closeTo(headerRect.right - 20.0, 0.5));
+        expect(tester.takeException(), isNull);
+      }
+    },
+  );
 }

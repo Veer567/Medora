@@ -37,15 +37,20 @@ class TodayHeader extends StatelessWidget {
         children: <Widget>[
           Row(
             children: <Widget>[
-              // Shrink the logo at large text scales instead of overflowing.
-              const Flexible(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
+              // Expand across remaining width before the trailing chips so the
+              // enlarge icon always aligns flush with the 20 dp right margin,
+              // scaling the logo down only when horizontal space is tight.
+              const Expanded(
+                child: Align(
                   alignment: Alignment.centerLeft,
-                  child: MediRemLogo(),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: MediRemLogo(),
+                  ),
                 ),
               ),
-              const Spacer(),
+              const SizedBox(width: 8),
               _chip(
                 context,
                 child: AppIcon(AppIconType.gear, size: 18, color: tokens.ink),
