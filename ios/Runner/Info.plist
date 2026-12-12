@@ -72,6 +72,8 @@
 	<string>Medora uses your approximate location only when you look up nearby pharmacies to refill your medicine.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Medora uses your camera only while scanning a prescription or medicine strip on this device. Images stay in memory and are never saved or uploaded.</string>
+	<key>GoogleMapsApiKey</key>
+	<string>$(GOOGLE_MAPS_IOS_API_KEY)</string>
 	<key>LSApplicationQueriesSchemes</key>
 	<array>
 		<string>mailto</string>

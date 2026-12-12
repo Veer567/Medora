@@ -13,6 +13,38 @@ if (keystorePropertiesFile.exists()) {
     keystoreProperties.load(FileInputStream(keystorePropertiesFile))
 }
 
+val localProps = Properties()
+val localPropsFile = rootProject.file("local.properties")
+if (localPropsFile.exists()) {
+    localProps.load(FileInputStream(localPropsFile))
+}
+val dotEnvProps = Properties()
+val dotEnvFile = rootProject.file("../.env")
+if (dotEnvFile.exists()) {
+    dotEnvFile.forEachLine { rawLine ->
+        val trimmed = rawLine.trim()
+        if (trimmed.isNotEmpty() && !trimmed.startsWith("#") && trimmed.contains("=")) {
+            val idx = trimmed.indexOf('=')
+            val k = trimmed.substring(0, idx).trim()
+            var v = trimmed.substring(idx + 1).trim()
+            if ((v.startsWith("\"") && v.endsWith("\"")) || (v.startsWith("'") && v.endsWith("'"))) {
+                v = v.substring(1, v.length - 1)
+            }
+            if (k.isNotEmpty() && v.isNotEmpty()) {
+                dotEnvProps[k] = v
+            }
+        }
+    }
+}
+fun resolveLocalConfig(key: String): String {
+    return localProps.getProperty(key)?.trim()?.takeIf { it.isNotEmpty() }
+        ?: dotEnvProps.getProperty(key)?.trim()?.takeIf { it.isNotEmpty() }
+        ?: System.getenv(key)?.trim()?.takeIf { it.isNotEmpty() }
+        ?: ""
+}
+val googleMapsAndroidApiKey: String = resolveLocalConfig("GOOGLE_MAPS_ANDROID_API_KEY")
+val googlePlacesApiKey: String = resolveLocalConfig("GOOGLE_PLACES_API_KEY")
+
 if (file("google-services.json").exists()) {
     apply(plugin = "com.google.gms.google-services")
 }
@@ -35,10 +67,12 @@ android {
         applicationId = "com.vir.medirem"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
-        minSdk = flutter.minSdkVersion
+        minSdk = maxOf(flutter.minSdkVersion, 21)
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        manifestPlaceholders["GOOGLE_MAPS_API_KEY"] = googleMapsAndroidApiKey
+        manifestPlaceholders["GOOGLE_PLACES_API_KEY"] = googlePlacesApiKey
     }
 
     signingConfigs {

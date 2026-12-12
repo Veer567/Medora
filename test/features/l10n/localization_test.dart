@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:medirem/core/theme/app_theme.dart';
+import 'package:medirem/features/easy_mode/application/easy_mode_providers.dart';
 import 'package:medirem/features/shell/presentation/app_shell.dart';
 import 'package:medirem/features/today/application/today_providers.dart';
 import 'package:medirem/l10n/app_localizations.dart';
@@ -111,6 +112,7 @@ void main() {
         ProviderScope(
           overrides: [
             simpleModeProvider.overrideWith(_FixedSimpleModeNotifier.new),
+            easyModeEnabledProvider.overrideWithValue(false),
           ],
           child: MaterialApp.router(
             locale: locale,

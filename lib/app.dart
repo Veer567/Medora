@@ -18,12 +18,15 @@ import 'core/widgets/medirem_logo.dart';
 import 'data/database/app_database.dart';
 import 'data/home_widget/home_widget_service.dart';
 import 'data/notifications/notification_service.dart';
+import 'data/notifications/reminder_planner.dart';
 import 'data/notifications/timezone_coordinator.dart';
 import 'data/repositories/dose_repository.dart';
 import 'data/repositories/medicine_repository.dart';
 import 'data/repositories/settings_repository.dart';
 import 'data/security/app_lock_service.dart';
+import 'features/easy_mode/application/easy_mode_providers.dart';
 import 'features/reminders/presentation/widgets/timezone_change_sheet.dart';
+import 'features/shell/presentation/app_shell.dart';
 import 'features/today/application/today_providers.dart';
 import 'l10n/app_localizations.dart';
 
@@ -51,6 +54,8 @@ class _MediRemAppState extends ConsumerState<MediRemApp>
     with WidgetsBindingObserver {
   bool _orientationChecked = false;
   bool _onboardingChecked = false;
+  bool _initialNotifLaunchChecked = false;
+  StreamSubscription<String?>? _notifTapSub;
 
   @override
   void initState() {
@@ -78,6 +83,7 @@ class _MediRemAppState extends ConsumerState<MediRemApp>
 
   @override
   void dispose() {
+    unawaited(_notifTapSub?.cancel());
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -98,7 +104,16 @@ class _MediRemAppState extends ConsumerState<MediRemApp>
   Future<void> _bootstrapReminders() async {
     try {
       final NotificationService service = ref.read(notificationServiceProvider);
+      _notifTapSub ??= service.tappedPayloads.listen(_openReminderFromPayload);
       await service.init();
+      if (!_initialNotifLaunchChecked) {
+        _initialNotifLaunchChecked = true;
+        final String? launchPayload = await service
+            .consumeInitialLaunchPayload();
+        if (launchPayload != null) {
+          _openReminderFromPayload(launchPayload);
+        }
+      }
       // Preload the lid-close SFX so it lines up with the animation.
       await ref.read(soundServiceProvider).init();
 
@@ -137,11 +152,30 @@ class _MediRemAppState extends ConsumerState<MediRemApp>
     }
   }
 
+  void _openReminderFromPayload(String? payload) {
+    if (!mounted || !ref.read(easyModeEnabledProvider)) {
+      return;
+    }
+    final ParsedDoseGroupPayload? group = ReminderPlanner.parseDoseGroupPayload(
+      payload,
+    );
+    final bool isTest = payload == '${ReminderConfig.devTestNotificationId}';
+    if (group == null && !isTest) {
+      return;
+    }
+    ref
+        .read(easyReminderLaunchProvider.notifier)
+        .openForEpoch(group?.plannedEpochSeconds, isTest: isTest);
+    ref.read(appRouterProvider).push('/easy-reminder');
+  }
+
   @override
   Widget build(BuildContext context) {
     final router = ref.watch(appRouterProvider);
     final themeMode = ref.watch(themeModeProvider);
     final AppLanguage language = ref.watch(appLanguageProvider);
+    final bool simpleMode = ref.watch(simpleModeProvider);
+    final bool easyMode = ref.watch(easyModeEnabledProvider);
     final lockController = ref.watch(appLockControllerProvider);
 
     ref.listen<AsyncValue<UserSetting?>>(userSettingsStreamProvider, (
@@ -215,10 +249,14 @@ class _MediRemAppState extends ConsumerState<MediRemApp>
           themeMode: themeMode,
           routerConfig: router,
           builder: (BuildContext innerCtx, Widget? child) {
-            if (!lockController.isLocked) {
-              return child ?? const SizedBox.shrink();
-            }
-            return _AppLockOverlay(lock: lockController);
+            final Widget content = !lockController.isLocked
+                ? (child ?? const SizedBox.shrink())
+                : _AppLockOverlay(lock: lockController);
+            return SimpleModeTextScope.apply(
+              innerCtx,
+              simple: simpleMode && !easyMode,
+              child: content,
+            );
           },
         );
       },

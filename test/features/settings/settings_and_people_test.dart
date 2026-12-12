@@ -5,13 +5,31 @@ import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:medirem/core/audio/sound_service.dart';
 import 'package:medirem/core/platform/external_links.dart';
 import 'package:medirem/core/theme/app_theme.dart';
 import 'package:medirem/data/database/app_database.dart';
 import 'package:medirem/data/repositories/person_repository.dart';
 import 'package:medirem/features/settings/presentation/settings_screen.dart';
 import 'package:medirem/features/settings/presentation/widgets/report_problem_sheet.dart';
+import 'package:medirem/features/shell/presentation/app_shell.dart';
 import 'package:medirem/features/today/application/today_providers.dart';
+import 'package:medirem/l10n/app_localizations.dart';
+
+class _SpySoundService extends SoundService {
+  int clackCalls = 0;
+
+  @override
+  Future<void> init() async {}
+
+  @override
+  Future<void> playClack() async {
+    clackCalls++;
+  }
+
+  @override
+  Future<void> dispose() async {}
+}
 
 class _StubDiagnosticsCollector implements DeviceDiagnosticsCollector {
   @override
@@ -543,6 +561,176 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(find.text('Reminders may be late'), findsOneWidget);
+
+    await _disposeTree(tester);
+  });
+
+  testWidgets(
+    'Battery optimization alert card dismisses cleanly and lifecycle resume refreshes exact alarm warning',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(500, 1200);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      ReminderHealthStatus status = const ReminderHealthStatus(
+        notificationsAllowed: true,
+        exactAlarmsAllowed: false,
+        batteryUnrestricted: false,
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            databaseProvider.overrideWithValue(db),
+            clockProvider.overrideWithValue(
+              () => DateTime(2026, 11, 23, 13, 30),
+            ),
+            reminderHealthCheckerProvider.overrideWithValue(() async => status),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: const SettingsScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Exact alarm missing first -> Dismiss not shown yet.
+      expect(find.text('Reminders may be late'), findsOneWidget);
+      expect(find.text('Dismiss'), findsNothing);
+
+      // User grants exact alarms in system settings -> app resumes -> card updates to battery warning with Dismiss.
+      status = const ReminderHealthStatus(
+        notificationsAllowed: true,
+        exactAlarmsAllowed: true,
+        batteryUnrestricted: false,
+      );
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Reminders may be late'), findsOneWidget);
+      expect(find.text('Dismiss'), findsOneWidget);
+
+      await tester.tap(find.text('Dismiss'));
+      await tester.pumpAndSettle();
+      expect(find.text('Reminders may be late'), findsNothing);
+
+      await _disposeTree(tester);
+    },
+  );
+
+  testWidgets(
+    'Larger text scales Settings globally via SimpleModeTextScope and Lid sound previews on toggle ON',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(500, 1200);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final _SpySoundService spySound = _SpySoundService();
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            databaseProvider.overrideWithValue(db),
+            clockProvider.overrideWithValue(
+              () => DateTime(2026, 11, 23, 13, 30),
+            ),
+            soundServiceProvider.overrideWithValue(spySound),
+            reminderHealthCheckerProvider.overrideWithValue(
+              () async => const ReminderHealthStatus(),
+            ),
+          ],
+          child: Consumer(
+            builder: (BuildContext context, WidgetRef ref, Widget? _) {
+              final bool simple = ref.watch(simpleModeProvider);
+              return MaterialApp(
+                theme: AppTheme.lightTheme,
+                builder: (BuildContext innerCtx, Widget? child) =>
+                    SimpleModeTextScope.apply(
+                      innerCtx,
+                      simple: simple,
+                      child: child!,
+                    ),
+                home: const SettingsScreen(),
+              );
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await _openSubPage(tester, 'Appearance');
+
+      // Initial scale = 1.0
+      expect(
+        MediaQuery.textScalerOf(
+          tester.element(find.text('Larger text')),
+        ).scale(1.0),
+        1.0,
+      );
+
+      // Turn Larger text ON -> Settings immediately scales >= 1.25x.
+      await tester.tap(find.text('Larger text'));
+      await tester.pumpAndSettle();
+      expect(
+        MediaQuery.textScalerOf(
+          tester.element(find.text('Larger text')),
+        ).scale(1.0),
+        greaterThanOrEqualTo(1.25),
+      );
+
+      // Turn Lid sound OFF then ON -> plays clack preview when turned ON.
+      await tester.tap(find.text('Lid sound'));
+      await tester.pumpAndSettle();
+      expect(spySound.clackCalls, 0);
+
+      await tester.tap(find.text('Lid sound'));
+      await tester.pumpAndSettle();
+      expect(spySound.clackCalls, 1);
+
+      await _disposeTree(tester);
+    },
+  );
+
+  testWidgets('Settings renders full Hindi and Gujarati translations cleanly', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(500, 1200);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    for (final (Locale locale, String appearanceTitle, String largerText)
+        in const <(Locale, String, String)>[
+          (Locale('hi'), 'दिखावट', 'बड़ा टेक्स्ट'),
+          (Locale('gu'), 'દેખાવ', 'મોટા અક્ષરો'),
+        ]) {
+      await tester.pumpWidget(
+        ProviderScope(
+          key: ValueKey<Locale>(locale),
+          overrides: [
+            databaseProvider.overrideWithValue(db),
+            clockProvider.overrideWithValue(
+              () => DateTime(2026, 11, 23, 13, 30),
+            ),
+            reminderHealthCheckerProvider.overrideWithValue(
+              () async => const ReminderHealthStatus(),
+            ),
+          ],
+          child: MaterialApp(
+            locale: locale,
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            theme: AppTheme.lightTheme,
+            home: SettingsScreen(key: ValueKey<Locale>(locale)),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await _openSubPage(tester, appearanceTitle);
+      expect(find.text(largerText), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    }
 
     await _disposeTree(tester);
   });

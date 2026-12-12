@@ -210,6 +210,12 @@ class SettingsRepository {
     );
   }
 
+  Future<void> setScanAskBeforeUpload(bool value) {
+    return _write(
+      UserSettingsCompanion(scanAskBeforeUpload: Value<bool>(value)),
+    );
+  }
+
   Future<void> setOnboardingCompleted(bool value) {
     return _write(
       UserSettingsCompanion(onboardingCompleted: Value<bool>(value)),
@@ -238,6 +244,62 @@ class SettingsRepository {
 
   Future<void> setReducedMotion(bool value) {
     return _write(UserSettingsCompanion(reducedMotion: Value<bool>(value)));
+  }
+
+  /// Sanitizes helper phone input while keeping '+' and spaces cleanly.
+  static String sanitizeHelperPhone(String rawPhone) {
+    final String cleaned = rawPhone
+        .replaceAll(RegExp(r'[^0-9+ ]'), '')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    if (cleaned.length <= 20) return cleaned;
+    return cleaned.substring(0, 20).trim();
+  }
+
+  /// Updates Easy mode settings (Spec §3.27).
+  /// When enabling Easy mode, applies stronger reminder defaults
+  /// (repeat 3 times every 10 minutes, vibration on).
+  Future<void> setEasyModeConfig({
+    bool? enabled,
+    String? helperName,
+    String? helperPhone,
+    bool? notifyHelperOnMissed,
+    bool? autoReadAloud,
+  }) async {
+    final String? cleanName = helperName != null
+        ? PersonRepository.sanitizeName(helperName)
+        : null;
+    final String? cleanPhone = helperPhone != null
+        ? sanitizeHelperPhone(helperPhone)
+        : null;
+    await _write(
+      UserSettingsCompanion(
+        easyModeEnabled: enabled != null
+            ? Value<bool>(enabled)
+            : const Value<bool>.absent(),
+        easyHelperName: cleanName != null
+            ? Value<String?>(cleanName.isEmpty ? null : cleanName)
+            : const Value<String?>.absent(),
+        easyHelperPhone: cleanPhone != null
+            ? Value<String?>(cleanPhone.isEmpty ? null : cleanPhone)
+            : const Value<String?>.absent(),
+        easyNotifyHelperOnMissed: notifyHelperOnMissed != null
+            ? Value<bool>(notifyHelperOnMissed)
+            : const Value<bool>.absent(),
+        easyAutoReadAloud: autoReadAloud != null
+            ? Value<bool>(autoReadAloud)
+            : const Value<bool>.absent(),
+        repeatCount: enabled == true
+            ? const Value<int>(3)
+            : const Value<int>.absent(),
+        repeatIntervalMinutes: enabled == true
+            ? const Value<int>(10)
+            : const Value<int>.absent(),
+        vibrateEnabled: enabled == true
+            ? const Value<bool>(true)
+            : const Value<bool>.absent(),
+      ),
+    );
   }
 
   Future<void> setLastBackupDate(DateTime? date) {

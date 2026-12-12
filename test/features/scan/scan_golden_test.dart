@@ -8,6 +8,7 @@ import 'package:medirem/data/database/app_database.dart';
 import 'package:medirem/features/medicines/data/indian_medicine_catalog.dart';
 import 'package:medirem/features/scan/presentation/widgets/scan_sheet.dart';
 import 'package:medirem/features/today/application/today_providers.dart';
+import 'package:medirem/l10n/app_localizations.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -15,7 +16,7 @@ void main() {
   const String sampleReviewText = '''
 Tab Dolo 650 mg  1-0-1  After food x 5 days
 Cap Pan-D  1-0-0  Before breakfast x 7 days
-Tab Crocin Advance 500 mg  SOS
+Syp. ??? 5 ml SOS
 ''';
 
   Future<void> disposeTree(WidgetTester tester) async {
@@ -46,6 +47,8 @@ Tab Crocin Advance 500 mg  SOS
         ],
         child: MaterialApp(
           debugShowCheckedModeBanner: false,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
           theme: dark ? AppTheme.darkTheme : AppTheme.lightTheme,
           home: Scaffold(
             backgroundColor: dark
@@ -98,6 +101,30 @@ Tab Crocin Advance 500 mg  SOS
     await expectLater(
       find.byType(MaterialApp),
       matchesGoldenFile('goldens/scan_review_dark.png'),
+    );
+    await disposeTree(tester);
+  });
+
+  testWidgets('scan triage light', (WidgetTester tester) async {
+    await pumpScan(tester, dark: false);
+    await tester.tap(find.text('Handwritten'));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/scan_triage_light.png'),
+    );
+    await disposeTree(tester);
+  });
+
+  testWidgets('scan consent light', (WidgetTester tester) async {
+    await pumpScan(tester, dark: false);
+    await tester.tap(find.text('Handwritten'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Read with AI'));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/scan_consent_light.png'),
     );
     await disposeTree(tester);
   });

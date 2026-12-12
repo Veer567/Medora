@@ -63,6 +63,17 @@
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
+        <!-- Google Maps SDK for Android (restricted in Google Cloud Console by
+             package name + SHA-1). Injected from untracked local.properties
+             or GOOGLE_MAPS_ANDROID_API_KEY env var; empty when unconfigured. -->
+        <meta-data
+            android:name="com.google.android.geo.API_KEY"
+            android:value="${GOOGLE_MAPS_API_KEY}" />
+        <!-- Google Places API (New) key read from local.properties, .env, or env var;
+             overridden when dart-define GOOGLE_PLACES_API_KEY is provided. -->
+        <meta-data
+            android:name="com.vir.medirem.GOOGLE_PLACES_API_KEY"
+            android:value="${GOOGLE_PLACES_API_KEY}" />
 
         <!-- flutter_local_notifications: scheduled-notification + action + boot
              receivers. All exported="false" (no external app may trigger them).
@@ -131,6 +142,9 @@
         <intent>
             <action android:name="android.intent.action.DIAL"/>
             <data android:scheme="tel"/>
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE"/>
         </intent>
         <intent>
             <action android:name="android.intent.action.VIEW"/>

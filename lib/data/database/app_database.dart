@@ -28,7 +28,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.executor);
 
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => 6;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -52,6 +52,16 @@ class AppDatabase extends _$AppDatabase {
       }
       if (from < 4) {
         await m.addColumn(persons, persons.followUpSlotMask);
+      }
+      if (from < 5) {
+        await m.addColumn(userSettings, userSettings.easyModeEnabled);
+        await m.addColumn(userSettings, userSettings.easyHelperName);
+        await m.addColumn(userSettings, userSettings.easyHelperPhone);
+        await m.addColumn(userSettings, userSettings.easyNotifyHelperOnMissed);
+        await m.addColumn(userSettings, userSettings.easyAutoReadAloud);
+      }
+      if (from < 6) {
+        await m.addColumn(userSettings, userSettings.scanAskBeforeUpload);
       }
     },
   );

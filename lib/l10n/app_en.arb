@@ -62,6 +62,462 @@
   "widgetHiddenMedicineName": "Your next pill",
   "widgetAllCaughtUp": "All caught up today",
   "widgetNoDoses": "No doses scheduled",
-  "widgetTakenLabel": "Taken"
+  "widgetTakenLabel": "Taken",
+  "nearbyPharmaciesTitle": "Nearby pharmacies",
+  "nearbyPharmaciesPrivacyNote": "Uses your approximate area only while open. Never sends your medicine names.",
+  "myPharmacySection": "MY PHARMACY",
+  "nearbySection": "NEARBY",
+  "viewList": "List",
+  "viewMap": "Map",
+  "findingPharmacies": "Finding nearby medical stores & pharmacies...",
+  "radiusBadge": "Within {km} km · sorted nearest first",
+  "@radiusBadge": {
+    "placeholders": {
+      "km": {
+        "type": "String"
+      }
+    }
+  },
+  "showMore5Km": "Show more within 5 km",
+  "expandingSearch": "Searching up to 5 km...",
+  "savedOnPhone": "Saved on this phone",
+  "tagSaved": "Saved",
+  "tagOpen": "Open",
+  "tagClosed": "Closed",
+  "tagHoursUnknown": "Hours unknown",
+  "actionCall": "Call",
+  "actionDirections": "Directions",
+  "actionOpenMaps": "Open Maps",
+  "actionTryAgain": "Try again",
+  "actionClose": "Close",
+  "actionBack": "Back",
+  "actionRecenter": "Recenter map",
+  "actionFullMap": "Full map",
+  "noPhoneListed": "No phone number listed for {name}",
+  "@noPhoneListed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "notConfiguredTitle": "Nearby search is not configured in this build",
+  "notConfiguredBody": "Configure a restricted Google Places API key to load local medical stores, or open Google Maps directly.",
+  "locationPermTitle": "Location permission needed",
+  "locationPermPermanent": "Location is turned off in settings for Medora. Allow \"While using the app\" to see nearby pharmacies.",
+  "locationPermPrompt": "Allow approximate location while using Medora to find nearby medical stores. No medicine names leave this phone.",
+  "actionOpenAppSettings": "Open app settings",
+  "actionAllowLocation": "Allow location",
+  "locationOffTitle": "Location is turned off",
+  "locationOffBody": "Turn on location services on your phone, then try again.",
+  "actionLocationSettings": "Location settings",
+  "searchErrorTitle": "Can't reach pharmacy search",
+  "searchErrorBody": "Check your internet connection or API setup and try again. Your saved pharmacy still works offline.",
+  "empty2KmTitle": "No pharmacies found within 2 km",
+  "empty2KmBody": "Expand your search to 5 km using your approximate area, or open Google Maps.",
+  "empty5KmTitle": "No pharmacies found within 5 km",
+  "empty5KmBody": "We searched medical stores and pharmacies within 5 km of your approximate area. Try searching directly in Google Maps.",
+  "mapUserMarkerTitle": "Your approximate area",
+  "mapNoCoordinatesNote": "Some shops have no map coordinates and appear in the list only.",
+  "mapUnavailableTitle": "Interactive map unavailable",
+  "mapUnavailableBody": "Google Maps could not initialize or no Maps SDK key is configured in this build. Use List view or open Google Maps.",
+  "findNearbyRowTitle": "Find nearby pharmacies",
+  "findNearbyRowSubtitle": "Search medical stores on list or map",
+  "distanceApproxSuffix": "approx.",
+  "osmFallbackNote": "Google Places key not configured — showing free OpenStreetMap results nearby.",
+  "settingsPeople": "People",
+  "settingsReminders": "Reminders",
+  "settingsRefills": "Refills and pharmacy",
+  "settingsPrivacy": "Privacy and security",
+  "settingsBackup": "Backup and data",
+  "settingsAppearance": "Appearance",
+  "settingsHelp": "Help and about",
+  "settingsYourName": "Your name",
+  "guestTitle": "You're using Medora as a guest",
+  "guestBody": "Everything works without an account. Sign in only if you want to link family.",
+  "signInWithGoogle": "Sign in with Google",
+  "signingIn": "Signing in...",
+  "signedInTag": "Signed in",
+  "remindersMayBeLate": "Reminders may be late",
+  "alertNotifsOff": "Notifications are turned off for Medora.",
+  "alertExactOff": "\"Alarms & reminders\" is turned off for Medora.",
+  "alertBatterySaving": "Battery saving may delay reminders on this phone.",
+  "actionFix": "Fix",
+  "actionDismiss": "Dismiss",
+  "personMe": "Me",
+  "namesHiddenLock": "Names hidden on lock screen",
+  "namesShownLock": "Names shown on lock screen",
+  "appLockOnSummary": "App lock on",
+  "lastBackupSummary": "Last backup: {date}",
+  "@lastBackupSummary": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "neverLabel": "never",
+  "appearanceSummaryText": "{theme} theme · {timeFormat} time",
+  "@appearanceSummaryText": {
+    "placeholders": {
+      "theme": {
+        "type": "String"
+      },
+      "timeFormat": {
+        "type": "String"
+      }
+    }
+  },
+  "refillsAlertsOff": "Alerts off",
+  "refillsAlertsOn": "Alerts on",
+  "refillsAlertsAt": "Alerts at {days} days",
+  "@refillsAlertsAt": {
+    "placeholders": {
+      "days": {
+        "type": "String"
+      }
+    }
+  },
+  "refillsAlertsAtPair": "Alerts at {first} and {second} days",
+  "@refillsAlertsAtPair": {
+    "placeholders": {
+      "first": {
+        "type": "int"
+      },
+      "second": {
+        "type": "int"
+      }
+    }
+  },
+  "refillsAlertsAtOneDay": "Alerts at 1 day",
+  "themeTitle": "Theme",
+  "themeSystem": "System",
+  "themeLight": "Light",
+  "themeDark": "Dark",
+  "timeFormatTitle": "Time format",
+  "timeFormatSystem": "System",
+  "timeFormat12h": "12-hour",
+  "timeFormat24h": "24-hour",
+  "languageShortSystem": "System",
+  "languageShortEnglish": "English",
+  "languageShortHindi": "हिन्दी",
+  "languageShortGujarati": "ગુજરાતી",
+  "largerTextTitle": "Larger text",
+  "lidSoundTitle": "Lid sound",
+  "reduceMotionTitle": "Reduce motion",
+  "addPersonButton": "+ Add a person",
+  "slotTimesHelp": "Slot times quick-start new medicines. Changing them does not move existing medicines.",
+  "advancedTitle": "Advanced",
+  "advancedSubtitle": "Repeat reminders, sound, day start, time zone",
+  "countMissedAfter": "Count as missed after",
+  "dayStartsAt": "Your day starts at",
+  "dayStartsSubtitle": "Doses after midnight count for the day before",
+  "remindAgainTitle": "Remind me again",
+  "remindAgainSubtitle": "If you don't answer. Stops as soon as you do.",
+  "waitBetweenReminders": "Wait between reminders",
+  "reminderSoundTitle": "Reminder sound",
+  "soundChime": "Chime",
+  "soundBell": "Bell",
+  "soundSoft": "Soft",
+  "vibrateTitle": "Vibrate",
+  "tzChangeTitle": "If my time zone changes",
+  "tzAsk": "Ask me",
+  "tzFollow": "Follow phone",
+  "tzHome": "Keep home",
+  "batteryReliableTitle": "Keep reminders reliable",
+  "batteryReliableSubtitle": "Battery settings for Xiaomi, Oppo, Samsung",
+  "dndTitle": "Do Not Disturb",
+  "dndSubtitle": "How reminders behave",
+  "hideAdvanced": "Hide advanced",
+  "minutesShort": "{min} min",
+  "@minutesShort": {
+    "placeholders": {
+      "min": {
+        "type": "int"
+      }
+    }
+  },
+  "offLabel": "Off",
+  "refillAlertsTitle": "Refill alerts",
+  "warnMeDaysLabel": "Warn me when about this many days are left:",
+  "keepAtLeastOne": "Keep at least one",
+  "tellMeAt": "Tell me at",
+  "myPharmacyTitle": "My pharmacy",
+  "notSavedYet": "Not saved yet",
+  "hideNamesLockTitle": "Hide names on the lock screen",
+  "appLockTitle": "App lock",
+  "appLockNeedScreenLock": "Set up a screen lock or biometric on this phone first.",
+  "lockDelayTitle": "Lock delay after leaving",
+  "lockDelayImmediate": "Immediately",
+  "lockDelay1Min": "1 min",
+  "lockDelay5Min": "5 min",
+  "privacyFooterNote": "One app lock covers everyone on this phone. When names are hidden, a locked phone shows \"Medora: time for a dose\".",
+  "backupLead": "No account and no cloud copy. Last backup: {date}",
+  "@backupLead": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "backUpNow": "Back up now",
+  "restoreAction": "Restore",
+  "deletedMedicinesTitle": "Deleted medicines",
+  "exportMyDataTitle": "Export my data",
+  "deleteAllDataTitle": "Delete all data on this phone",
+  "helpFaqTitle": "Help and FAQ",
+  "reportProblemTitle": "Report a problem",
+  "sendFeedbackTitle": "Send feedback",
+  "rateMedoraTitle": "Rate Medora",
+  "shareAppTitle": "Share the app",
+  "aboutMedoraTitle": "About Medora",
+  "privacyPolicyTitle": "Privacy policy",
+  "termsOfUseTitle": "Terms of use",
+  "openSourceLicencesTitle": "Open-source licences",
+  "replayWelcomeTitle": "Replay welcome",
+  "versionShort": "Version {version}",
+  "@versionShort": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "easyModeTitle": "Easy mode",
+  "easyModeOnLabel": "On",
+  "easyModeOffLabel": "Off",
+  "easyModeIntroTitle": "Make Medora simple for someone",
+  "easyModeIntroBody": "Easy mode shows one big screen: what to take now, and one big button. Big text, no menus, and a Help button to call you. You set everything up once.",
+  "easyModeSetupButton": "Set up Easy mode",
+  "easyModeIsOnCardTitle": "Easy mode is on",
+  "easyModeHelperSummary": "Helper: {name} · {phone}",
+  "@easyModeHelperSummary": {
+    "placeholders": {
+      "name": { "type": "String" },
+      "phone": { "type": "String" }
+    }
+  },
+  "easyModeHelperNotSet": "Helper: not set",
+  "easyChangeHelperContact": "Change helper contact",
+  "easyTestFullScreenReminder": "Send a test reminder",
+  "easyBackToEasyMode": "Back to Easy mode",
+  "easyTurnOffTitle": "Turn off Easy mode?",
+  "easyTurnOffBody": "The full app comes back, with every menu. You can turn Easy mode on again any time.",
+  "easyTurnOffButton": "Turn off Easy mode",
+  "easyTurnOffConfirm": "Turn off",
+  "easyAutoReadAloudTitle": "Read reminders aloud automatically",
+  "easyWizardStep1Title": "Who will use this phone?",
+  "easyWizardStep1Body": "Easy mode shows one big screen and one big button. You, the helper, set everything up.",
+  "easyWizardWhoMe": "Me",
+  "easyWizardWhoMeDesc": "The full app, with every feature",
+  "easyWizardWhoSimple": "Someone who needs it simple",
+  "easyWizardWhoSimpleDesc": "Easy mode: big buttons, one task",
+  "easyWizardStep2Title": "Who should they call for help?",
+  "easyWizardStep2Body": "This person appears on the Help tab and on every reminder.",
+  "easyWizardHelperNameHint": "Name, for example Priya",
+  "easyWizardHelperNameLabel": "Helper name",
+  "easyWizardHelperPhoneHint": "Phone number",
+  "easyWizardHelperPhoneLabel": "Helper phone",
+  "easyWizardMissedAlertTitle": "Tell them if pills are missed",
+  "easyWizardMissedAlertSub": "Needs Family mode on both phones",
+  "easyWizardStep3Title": "Set a helper PIN",
+  "easyWizardStep3Body": "Four digits. Only you use it, to change settings or leave Easy mode.",
+  "easyWizardPinHint": "4 digits",
+  "easyWizardPinLabel": "Helper PIN",
+  "easyWizardPinResetNote": "If it is lost, it can be reset with this phone's own lock.",
+  "easyWizardStep4Title": "Check reminders work",
+  "easyWizardStep4Body": "Do these while you are with them.",
+  "easyWizardCheckNotifs": "Notifications",
+  "easyWizardCheckAlarms": "Alarms & reminders",
+  "easyWizardCheckBattery": "Battery saving",
+  "easyWizardStatusAllowed": "Allowed",
+  "easyWizardStatusOff": "Off",
+  "easyWizardStatusUnrestricted": "Unrestricted",
+  "easyWizardStatusRestricted": "Restricted",
+  "easyWizardTestReminderButton": "Send a test reminder now",
+  "easyWizardTestReminderHint": "Ask them to tap \"I took it\" once, so they know what to do.",
+  "easyWizardContinue": "Continue",
+  "easyWizardTurnOn": "Turn on Easy mode",
+  "easyWizardCancel": "Cancel",
+  "easyWizardErrHelperName": "Type the helper's name",
+  "easyWizardErrHelperPhone": "Type a valid phone number",
+  "easyWizardErrPin": "The PIN needs 4 digits",
+  "easyNavToday": "Today",
+  "easyNavHelp": "Help",
+  "easyGreetingMorning": "Good morning",
+  "easyGreetingAfternoon": "Good afternoon",
+  "easyGreetingEvening": "Good evening",
+  "easyTakeNow": "Take now",
+  "easyNextAt": "Next at {time}",
+  "@easyNextAt": {
+    "placeholders": {
+      "time": { "type": "String" }
+    }
+  },
+  "easyITookIt": "I took it",
+  "easyWillRemindAt": "I will remind you at {time}.",
+  "@easyWillRemindAt": {
+    "placeholders": {
+      "time": { "type": "String" }
+    }
+  },
+  "easyTakenWellDone": "Taken. Well done!",
+  "easyOopsUndo": "Oops, undo",
+  "easyMissedTitle": "You may have missed your {time} pills",
+  "@easyMissedTitle": {
+    "placeholders": {
+      "time": { "type": "String" }
+    }
+  },
+  "easyMissedQuestion": "Did you take them?",
+  "easyYesITookThem": "Yes, I took them",
+  "easyNoSkipThem": "No, skip them",
+  "easyNotSureCall": "Not sure? Call {name}.",
+  "@easyNotSureCall": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "easyAllDoneToday": "All done for today",
+  "easyTodayListHeading": "Today",
+  "easyTimelineLater": "Later",
+  "easyTimelineDone": "Done",
+  "easyTimelineMissed": "Missed",
+  "easyHelpTitle": "Need help?",
+  "easyHelpCallSub": "Call {name}.",
+  "@easyHelpCallSub": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "easyCallHelperButton": "Call {name}",
+  "@easyCallHelperButton": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "easyReadAloudButton": "Read today's pills aloud",
+  "easyForHelpersLink": "For helpers",
+  "easyHelpYourFamily": "your family",
+  "easyPinSheetTitle": "Helper PIN",
+  "easyPinSheetBody": "Enter the 4-digit PIN to open helper settings.",
+  "easyPinOpenButton": "Open",
+  "easyPinWrongError": "That PIN is not right ({left} tries left)",
+  "@easyPinWrongError": {
+    "placeholders": {
+      "left": { "type": "int" }
+    }
+  },
+  "easyPinLockedError": "Too many wrong tries. Wait {seconds} seconds.",
+  "@easyPinLockedError": {
+    "placeholders": {
+      "seconds": { "type": "int" }
+    }
+  },
+  "easyPinForgotLink": "Forgot PIN? Unlock with phone",
+  "easyPinResetTitle": "Set a new helper PIN",
+  "easyPinResetBody": "Choose a new 4-digit helper PIN.",
+  "easyPinSaveNew": "Save new PIN",
+  "easyPinDeviceLockMissing": "Set up a phone screen lock in system settings first.",
+  "easyReminderSlotTitle": "Time for your {slot} pills",
+  "@easyReminderSlotTitle": {
+    "placeholders": {
+      "slot": { "type": "String" }
+    }
+  },
+  "easyReminderSlotMorning": "morning",
+  "easyReminderSlotAfternoon": "afternoon",
+  "easyReminderSlotEvening": "evening",
+  "easyReminderSlotNight": "night",
+  "easyRemindMe10Min": "Remind me in 10 minutes",
+  "easyReadAloudShort": "Read aloud",
+  "easyStopReading": "Stop",
+  "easyReadingNow": "Reading aloud...",
+  "easyTtsAllDone": "You have nothing left to take today.",
+  "easyTtsNextPills": "Next, at {time}: {items}",
+  "@easyTtsNextPills": {
+    "placeholders": {
+      "time": { "type": "String" },
+      "items": { "type": "String" }
+    }
+  },
+  "easyCallUnavailable": "Could not open the phone dialer for {phone}",
+  "@easyCallUnavailable": {
+    "placeholders": {
+      "phone": { "type": "String" }
+    }
+  },
+  "easyReminderSnoozedNote": "I will remind you again in 10 minutes.",
+  "scanAskBeforeUploadTitle": "Ask me every time",
+  "scanAskBeforeUploadSubtitle": "Ask before sending a cropped prescription photo",
+  "scanSheetTitle": "Scan a prescription",
+  "scanCloseLabel": "Close scan sheet",
+  "scanCaptureTips": "Tips: paper flat, good light, no shadow, hold steady. Crop to one medicine line at a time, and crop out any names.",
+  "scanPrivacyOnDevice": "Processed on this device only. Nothing is uploaded or saved.",
+  "scanCameraDenied": "Camera access was denied. Enable camera permission in settings or type it instead.",
+  "scanCameraUnavailable": "Camera preview unavailable here. Pick a sample or type it instead.",
+  "scanStartingCamera": "Starting camera...",
+  "scanRetryCamera": "Retry camera",
+  "scanCaptureAndCrop": "Capture & crop",
+  "scanTryPrinted": "Printed strip",
+  "scanTryHandwritten": "Handwritten",
+  "scanTypeInstead": "Type it instead",
+  "scanCropTitle": "Crop & flatten",
+  "scanCropHint": "Crop to one medicine line at a time, and crop out any names.",
+  "scanEnhanceToggle": "Grayscale & sharpen text",
+  "scanReadCropped": "Read cropped photo",
+  "scanTriageTitle": "This looks handwritten",
+  "scanTriageBody": "Only {matched} of {total} words matched your medicine list. Reading handwriting on the phone is not reliable, so you choose:",
+  "@scanTriageBody": {
+    "placeholders": {
+      "matched": { "type": "int" },
+      "total": { "type": "int" }
+    }
+  },
+  "scanTriageReadAiTitle": "Read it with AI",
+  "scanTriageReadAiSub": "The cropped photo is sent over the internet to be read, then you check every line. It needs your OK each time.",
+  "scanTriageReadAiButton": "Read with AI",
+  "scanTriageTypeTitle": "Type it myself",
+  "scanTriageTypeSub": "Quick search over your medicine list. Nothing leaves your phone.",
+  "scanTriageTypeButton": "Type it myself",
+  "scanConsentTitle": "Send this photo to be read?",
+  "scanConsentBullet1": "Only the cropped photo you chose is sent.",
+  "scanConsentBullet2": "It is not saved, and no location or phone details go with it.",
+  "scanConsentBullet3": "Make sure names are cropped out.",
+  "scanConsentBullet4": "You check every result before anything is added.",
+  "scanConsentSend": "Send photo",
+  "scanConsentDontSend": "Don't send",
+  "scanAiUnavailableTitle": "AI reading is not available yet",
+  "scanAiUnavailableBody": "Online handwriting reading arrives in the next update. Nothing was sent from your phone. Use Type it myself to add your medicines safely.",
+  "scanTypeTitle": "Type the medicine",
+  "scanTypeSub": "Start typing a name. Your medicine list suggests matches.",
+  "scanTypeSearchHint": "For example Dolo",
+  "scanUseAsTyped": "Use \"{name}\" as typed",
+  "@scanUseAsTyped": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "scanPasteLinesToggle": "Or paste full prescription lines",
+  "scanReadPrescription": "Read prescription",
+  "scanReviewTitle": "Check each medicine",
+  "scanReviewNoMeds": "No medicines found",
+  "scanReviewEmptyBody": "We could not match medicine lines from that scan. Try scanning closer or type the medicine name.",
+  "scanReviewWarning": "Handwriting can be misread. Compare each line with your prescription, or ask your pharmacist. Nothing is added until you tick \"I checked this\".",
+  "scanStatusLooksRight": "Looks right",
+  "scanStatusCheckThis": "Check this",
+  "scanStatusCouldntRead": "Couldn't read",
+  "scanStatusTypedByYou": "Typed by you",
+  "scanTypeTheName": "Type the name",
+  "scanICheckedThis": "I checked this",
+  "scanTickLinesPrompt": "Tick the lines you checked",
+  "scanAddNMedicines": "{count, plural, =1{Add 1 medicine} other{Add {count} medicines}}",
+  "@scanAddNMedicines": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "scanPlusTypeOne": "+ Type one",
+  "scanScanAgain": "Scan again"
 }
 

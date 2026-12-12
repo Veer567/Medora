@@ -274,15 +274,19 @@ Next follow up after 7 days
     expect(parsed[2].name, contains('Augmentin'));
   });
 
-  test('marks unknown noisy OCR line as low confidence', () {
+  test('marks unknown noisy OCR line as uncertain and never pre-checked', () {
     final List<ScannedMedicineCandidate> parsed =
         PrescriptionParser.parseOcrText(
-          'Tab Xyzqwert 123',
+          'Tab Xyzqwert 123\nSyp. ??? 5 ml SOS',
           catalogEntries: catalog,
         );
-    expect(parsed, hasLength(1));
-    expect(parsed.first.confidenceLevel, ScanConfidenceLevel.low);
-    expect(parsed.first.needsReview, isTrue);
+    expect(parsed, hasLength(2));
+    expect(parsed[0].status, ScanLineStatus.checkThis);
+    expect(parsed[0].needsReview, isTrue);
+    expect(parsed[0].selected, isFalse);
+    expect(parsed[1].status, ScanLineStatus.couldntRead);
+    expect(parsed[1].candidateNames, isEmpty);
+    expect(parsed[1].selected, isFalse);
   });
 
   test(

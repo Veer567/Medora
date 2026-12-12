@@ -4,6 +4,7 @@ import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/medirem_theme_tokens.dart';
 import '../../../../core/widgets/app_icons.dart';
 import '../../../../core/widgets/medirem_logo.dart';
+import '../../../../l10n/app_localizations.dart';
 
 /// Today top bar + greeting block (spec §3.1).
 class TodayHeader extends StatelessWidget {
@@ -14,7 +15,7 @@ class TodayHeader extends StatelessWidget {
     required this.subtitle,
     required this.simpleModeOn,
     required this.onSettings,
-    required this.onPreview,
+    required this.onNearbyPharmacies,
     required this.onToggleSimple,
   });
 
@@ -23,7 +24,7 @@ class TodayHeader extends StatelessWidget {
   final String subtitle;
   final bool simpleModeOn;
   final VoidCallback onSettings;
-  final VoidCallback onPreview;
+  final VoidCallback onNearbyPharmacies;
   final VoidCallback onToggleSimple;
 
   @override
@@ -48,15 +49,25 @@ class TodayHeader extends StatelessWidget {
               _chip(
                 context,
                 child: AppIcon(AppIconType.gear, size: 18, color: tokens.ink),
-                label: 'Settings',
+                label:
+                    Localizations.of<AppLocalizations>(
+                      context,
+                      AppLocalizations,
+                    )?.settingsTitle ??
+                    'Settings',
                 onTap: onSettings,
               ),
               const SizedBox(width: 8),
               _chip(
                 context,
-                child: AppIcon(AppIconType.bell, size: 18, color: tokens.ink),
-                label: 'Preview reminder',
-                onTap: onPreview,
+                child: AppIcon(AppIconType.nav, size: 18, color: tokens.ink),
+                label:
+                    Localizations.of<AppLocalizations>(
+                      context,
+                      AppLocalizations,
+                    )?.findNearbyRowTitle ??
+                    'Find nearby pharmacies',
+                onTap: onNearbyPharmacies,
               ),
               const SizedBox(width: 8),
               _chip(

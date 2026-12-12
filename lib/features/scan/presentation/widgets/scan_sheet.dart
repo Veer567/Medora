@@ -1,34 +1,45 @@
 import 'dart:async';
 import 'dart:io' show Platform;
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 
 import '../../../../core/formatting/time_formatter.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/medirem_theme_tokens.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_icons.dart';
-import '../../../../core/widgets/pill_view.dart';
-import '../../../../core/widgets/status_tag.dart';
 import '../../../../data/database/app_database.dart';
 import '../../../../data/repositories/medicine_lifecycle_service.dart';
+import '../../../../l10n/app_localizations.dart';
 import '../../../medicines/data/indian_medicine_catalog.dart';
+import '../../../pharmacies/presentation/widgets/nearby_pharmacies_l10n.dart';
 import '../../../today/application/today_providers.dart';
 import '../../../week/application/week_providers.dart';
+import '../../data/handwriting_ai_gateway.dart';
 import '../../data/ocr_service.dart';
 import '../../data/prescription_parser.dart';
+import '../../data/prescription_triage.dart';
+import '../../data/scan_image_processor.dart';
+import 'scan_review_widgets.dart';
 
-enum _ScanStep { viewfinder, textEntry, review }
+enum _ScanStep {
+  viewfinder,
+  cropper,
+  triage,
+  consent,
+  aiUnavailable,
+  typeSearch,
+  review,
+}
 
-/// Opens the Phase 9 Scan-to-add modal bottom sheet over the root navigator so
-/// the raised bottom-nav Scan capsule never overlaps it.
+/// Opens the Phase 9 Scan v2 modal bottom sheet over the root navigator so the
+/// raised bottom-nav Scan capsule never overlaps it.
 Future<bool?> showScanSheet(
   BuildContext context, {
   String? initialOcrText,
@@ -62,13 +73,16 @@ class ScanSheet extends ConsumerStatefulWidget {
 
 class _ScanSheetState extends ConsumerState<ScanSheet>
     with SingleTickerProviderStateMixin {
-  static const String _samplePrescription = '''
+  static const String _samplePrintedPrescription = '''
 Rx
 1. Tab Dolo 650 mg  1-0-1  After food x 5 days
 2. Cap Pan-D  1-0-0  Before breakfast x 7 days
-3. Tab Augmentin 625 mg  1-0-1  After food x 5 days
-4. Tab Crocin Advance 500 mg  SOS  For fever
+3. Tab Azithral 500 mg  OD x 3 days
 ''';
+
+  static const String _sampleHandwrittenOcr =
+      'Dr Verma clinic notes monday morning please check ? ?? '
+      'rx scribble xyz123 take warm water evening';
 
   static const List<({String hm, String label})> _slotChoices =
       <({String hm, String label})>[
@@ -83,7 +97,8 @@ Rx
     duration: const Duration(milliseconds: 1800),
   );
 
-  final TextEditingController _manualTextCtrl = TextEditingController();
+  final TextEditingController _searchCtrl = TextEditingController();
+  final TextEditingController _pasteCtrl = TextEditingController();
 
   _ScanStep _step = _ScanStep.viewfinder;
   CameraController? _cameraController;
@@ -94,11 +109,17 @@ Rx
   bool _scanningFrame = false;
   bool _saving = false;
   String? _statusMessage;
-  List<DuplicateIngredientWarning>? _frozenDuplicatesDuringSave;
 
-  CameraImage? _latestImage;
-  DateTime _lastFrameAt = DateTime.fromMillisecondsSinceEpoch(0);
-  bool _streamOcrBusy = false;
+  CameraImage? _latestCameraImage;
+  ScanRawFrame? _capturedFrame;
+  ProcessedScanImage? _processedPreview;
+  ScanCropRect _cropRect = const ScanCropRect();
+  bool _enhanceContrast = true;
+
+  TriageAssessment? _lastTriage;
+  String? _editingCandidateId;
+  bool _showPasteLines = false;
+  List<DuplicateIngredientWarning>? _frozenDuplicatesDuringSave;
 
   List<IndianMedicineEntry> _catalog = <IndianMedicineEntry>[];
   List<ScannedMedicineCandidate> _candidates = <ScannedMedicineCandidate>[];
@@ -119,7 +140,7 @@ Rx
     if (!mounted) return;
 
     if (widget.initialOcrText != null) {
-      _parseAndOpenReview(widget.initialOcrText!);
+      _parseTextAndOpenReview(widget.initialOcrText!);
       return;
     }
 
@@ -193,72 +214,7 @@ Rx
   }
 
   void _onCameraFrame(CameraImage image) {
-    _latestImage = image;
-    if (_step != _ScanStep.viewfinder || _streamOcrBusy || _scanningFrame) {
-      return;
-    }
-    final DateTime now = DateTime.now();
-    if (now.difference(_lastFrameAt).inMilliseconds < 950) {
-      return;
-    }
-    _lastFrameAt = now;
-    unawaited(_tryLiveOcr(image, autoAdvance: false));
-  }
-
-  Future<void> _tryLiveOcr(
-    CameraImage image, {
-    required bool autoAdvance,
-  }) async {
-    final CameraDescription? desc = _cameraDesc;
-    if (desc == null || _streamOcrBusy) return;
-    _streamOcrBusy = true;
-    try {
-      final InputImageRotation rotation = _rotationFromSensor(
-        desc.sensorOrientation,
-      );
-      final String raw = await ref
-          .read(ocrGatewayProvider)
-          .recognizeCameraImage(image, rotation);
-      if (!mounted) return;
-      final List<ScannedMedicineCandidate> parsed =
-          PrescriptionParser.parseOcrText(raw, catalogEntries: _catalog);
-      if (parsed.isNotEmpty && autoAdvance) {
-        await _stopCameraStream();
-        if (!mounted) return;
-        _applyCandidates(parsed);
-      } else if (autoAdvance) {
-        setState(() {
-          _statusMessage =
-              'Could not read medicines clearly yet. Hold steady or type the text.';
-        });
-      }
-    } catch (_) {
-      if (mounted && autoAdvance) {
-        setState(() {
-          _statusMessage =
-              'Could not process frame. Try typing or pasting text.';
-        });
-      }
-    } finally {
-      _streamOcrBusy = false;
-      if (mounted && autoAdvance) {
-        setState(() => _scanningFrame = false);
-      }
-    }
-  }
-
-  InputImageRotation _rotationFromSensor(int sensorOrientation) {
-    switch (sensorOrientation) {
-      case 90:
-        return InputImageRotation.rotation90deg;
-      case 180:
-        return InputImageRotation.rotation180deg;
-      case 270:
-        return InputImageRotation.rotation270deg;
-      case 0:
-      default:
-        return InputImageRotation.rotation0deg;
-    }
+    _latestCameraImage = image;
   }
 
   Future<void> _stopCameraStream() async {
@@ -279,10 +235,25 @@ Rx
     }
   }
 
+  void _clearInMemoryImages() {
+    _capturedFrame?.wipe();
+    _capturedFrame = null;
+    _processedPreview?.dispose();
+    _processedPreview = null;
+    for (final ScannedMedicineCandidate c in _candidates) {
+      final Uint8List? snip = c.snippetPngBytes;
+      if (snip != null && snip.isNotEmpty) {
+        snip.fillRange(0, snip.length, 0);
+      }
+    }
+  }
+
   @override
   void dispose() {
     _beamController.dispose();
-    _manualTextCtrl.dispose();
+    _searchCtrl.dispose();
+    _pasteCtrl.dispose();
+    _clearInMemoryImages();
     final CameraController? ctrl = _cameraController;
     _cameraController = null;
     if (ctrl != null) {
@@ -291,25 +262,162 @@ Rx
     super.dispose();
   }
 
-  Future<void> _onScanNow() async {
+  Future<void> _captureToCropper() async {
     if (_scanningFrame) return;
-    final CameraImage? img = _latestImage;
-    if (_cameraReady && img != null) {
+    final CameraImage? frame = _latestCameraImage;
+    final CameraDescription? desc = _cameraDesc;
+    if (frame == null || desc == null) {
       setState(() {
-        _scanningFrame = true;
+        _step = _ScanStep.typeSearch;
         _statusMessage = null;
       });
-      await _tryLiveOcr(img, autoAdvance: true);
-    } else {
-      unawaited(_stopCameraStream());
+      return;
+    }
+
+    setState(() {
+      _scanningFrame = true;
+      _statusMessage = null;
+    });
+
+    try {
+      await _stopCameraStream();
+      final ScanRawFrame? decoded = ScanImageProcessor.frameFromCameraImage(
+        frame,
+        sensorOrientation: desc.sensorOrientation,
+      );
+      if (decoded == null) {
+        if (mounted) {
+          setState(() => _step = _ScanStep.typeSearch);
+        }
+        return;
+      }
+      _capturedFrame?.wipe();
+      _capturedFrame = decoded;
+      _cropRect = const ScanCropRect();
+      await _rebuildProcessedPreview();
+      if (!mounted) return;
       setState(() {
-        _step = _ScanStep.textEntry;
-        _statusMessage = null;
+        _step = _ScanStep.cropper;
       });
+    } finally {
+      if (mounted) {
+        setState(() => _scanningFrame = false);
+      }
     }
   }
 
-  void _parseAndOpenReview(String rawText) {
+  Future<void> _rebuildProcessedPreview() async {
+    final ScanRawFrame? raw = _capturedFrame;
+    if (raw == null) return;
+    final ProcessedScanImage next = await ScanImageProcessor.preprocessRgba(
+      raw,
+      cropRect: _cropRect,
+      grayscaleEnhance: _enhanceContrast,
+    );
+    _processedPreview?.dispose();
+    _processedPreview = next;
+  }
+
+  Future<void> _readCroppedPhoto() async {
+    final ProcessedScanImage? preview = _processedPreview;
+    if (preview == null || _scanningFrame) return;
+
+    setState(() {
+      _scanningFrame = true;
+      _statusMessage = null;
+    });
+
+    try {
+      final ByteData? rgbaData = await preview.uiImage.toByteData();
+      if (rgbaData == null) return;
+      final Uint8List rgba = rgbaData.buffer.asUint8List();
+      final Uint8List bgra = Uint8List(rgba.length);
+      for (int i = 0; i + 3 < rgba.length; i += 4) {
+        bgra[i] = rgba[i + 2];
+        bgra[i + 1] = rgba[i + 1];
+        bgra[i + 2] = rgba[i];
+        bgra[i + 3] = rgba[i + 3];
+      }
+
+      final OcrRecognitionResult ocr = await ref
+          .read(ocrGatewayProvider)
+          .recognizeBgraBytes(
+            bgraBytes: bgra,
+            width: preview.width,
+            height: preview.height,
+          );
+      bgra.fillRange(0, bgra.length, 0);
+
+      if (!mounted) return;
+
+      final TriageAssessment triage = PrescriptionTriage.evaluate(
+        ocr.fullText,
+        catalog: _catalog,
+        lineConfidences: ocr.lines
+            .map((OcrTextLine l) => l.confidence)
+            .toList(growable: false),
+      );
+
+      final List<ScannedMedicineCandidate> parsed =
+          PrescriptionParser.parseOcrLines(ocr.lines, catalogEntries: _catalog);
+
+      // Attach cropped line snippets strictly in memory.
+      final List<ScannedMedicineCandidate> withSnippets =
+          <ScannedMedicineCandidate>[];
+      for (final ScannedMedicineCandidate cand in parsed) {
+        Uint8List? snippet;
+        if (cand.boundingBox != null) {
+          snippet = await ScanImageProcessor.extractLineSnippetPng(
+            preview.uiImage,
+            cand.boundingBox!,
+          );
+        }
+        withSnippets.add(cand.copyWith(snippetPngBytes: snippet));
+      }
+
+      if (!mounted) return;
+      if (triage.isLikelyHandwritten && withSnippets.isEmpty) {
+        setState(() {
+          _lastTriage = triage;
+          _step = _ScanStep.triage;
+        });
+        return;
+      }
+
+      if (triage.isLikelyHandwritten) {
+        setState(() {
+          _candidates = withSnippets;
+          _lastTriage = triage;
+          _step = _ScanStep.triage;
+        });
+        return;
+      }
+
+      _applyCandidates(withSnippets);
+    } finally {
+      if (mounted) {
+        setState(() => _scanningFrame = false);
+      }
+    }
+  }
+
+  void _runSampleScan({required bool handwritten}) {
+    unawaited(_stopCameraStream());
+    if (handwritten) {
+      final TriageAssessment triage = PrescriptionTriage.evaluate(
+        _sampleHandwrittenOcr,
+        catalog: _catalog,
+      );
+      setState(() {
+        _lastTriage = triage;
+        _step = _ScanStep.triage;
+      });
+      return;
+    }
+    _parseTextAndOpenReview(_samplePrintedPrescription);
+  }
+
+  void _parseTextAndOpenReview(String rawText) {
     final List<ScannedMedicineCandidate> parsed =
         PrescriptionParser.parseOcrText(rawText, catalogEntries: _catalog);
     _applyCandidates(parsed);
@@ -319,7 +427,7 @@ Rx
     unawaited(_stopCameraStream());
     final Set<String> autoExpand = <String>{
       for (final ScannedMedicineCandidate c in parsed)
-        if (c.confidenceLevel == ScanConfidenceLevel.low) c.id,
+        if (c.status == ScanLineStatus.couldntRead) c.id,
     };
     setState(() {
       _candidates = parsed;
@@ -331,12 +439,102 @@ Rx
     });
   }
 
+  void _onReadWithAiPressed() {
+    final bool askEveryTime =
+        ref.read(userSettingsStreamProvider).value?.scanAskBeforeUpload ?? true;
+    if (askEveryTime) {
+      setState(() => _step = _ScanStep.consent);
+    } else {
+      unawaited(
+        _invokeAiWithConsent(
+          ScanUploadConsent(
+            granted: true,
+            grantedAtUtc: DateTime.now().toUtc(),
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<void> _invokeAiWithConsent(ScanUploadConsent consent) async {
+    final Uint8List croppedBytes = _processedPreview?.pngBytes ?? Uint8List(0);
+    final AiScanParseResult result = await ref
+        .read(handwritingAiGatewayProvider)
+        .readHandwriting(croppedPngBytes: croppedBytes, consent: consent);
+    if (!mounted) return;
+    if (!result.isAvailable) {
+      setState(() => _step = _ScanStep.aiUnavailable);
+      return;
+    }
+    if (result.lines.isEmpty) {
+      setState(() {
+        _statusMessage = result.errorMessage;
+        _step = _ScanStep.typeSearch;
+      });
+    }
+  }
+
+  void _openTypeSearch({String? editingCandidateId}) {
+    unawaited(_stopCameraStream());
+    _editingCandidateId = editingCandidateId;
+    _searchCtrl.clear();
+    _showPasteLines = false;
+    setState(() {
+      _step = _ScanStep.typeSearch;
+      _statusMessage = null;
+    });
+  }
+
+  void _pickTypedMedicine(String rawName) {
+    final String sanitized = PrescriptionParser.sanitizeTypedMedicineName(
+      rawName,
+    );
+    if (sanitized.isEmpty) return;
+
+    final int editIdx = _editingCandidateId == null
+        ? -1
+        : _candidates.indexWhere(
+            (ScannedMedicineCandidate c) => c.id == _editingCandidateId,
+          );
+    final ScannedMedicineCandidate built =
+        PrescriptionParser.buildTypedCandidate(
+          sanitized,
+          catalogEntries: _catalog,
+          existingSnippet: editIdx >= 0
+              ? _candidates[editIdx].snippetPngBytes
+              : null,
+          rawLine: editIdx >= 0 ? _candidates[editIdx].rawLine : sanitized,
+          colorSeed: editIdx >= 0 ? editIdx : _candidates.length,
+        );
+
+    setState(() {
+      if (editIdx >= 0) {
+        final ScannedMedicineCandidate prev = _candidates[editIdx];
+        _candidates[editIdx] = built.copyWith(
+          timesHm: prev.timesHm,
+          isAsNeeded: prev.isAsNeeded,
+          ruleType: prev.ruleType,
+          courseDays: prev.courseDays,
+          instructions: prev.instructions,
+          doseAmount: prev.doseAmount,
+          unit: prev.unit,
+          shape: prev.shape,
+        );
+      } else {
+        _candidates = <ScannedMedicineCandidate>[..._candidates, built];
+      }
+      _editingCandidateId = null;
+      _step = _ScanStep.review;
+    });
+  }
+
   Future<void> _fillTray() async {
     if (_saving) return;
-    final List<ScannedMedicineCandidate> selected = _candidates
-        .where((ScannedMedicineCandidate c) => c.selected)
+    // Enforce Spec §3.28: an unticked line is NEVER added.
+    final List<ScannedMedicineCandidate> readyToAdd = _candidates
+        .where((ScannedMedicineCandidate c) => c.isReadyToAdd)
         .toList();
-    if (selected.isEmpty) return;
+    if (readyToAdd.isEmpty) return;
 
     final int personId = ref.read(selectedPersonProvider);
     final List<Medicine> allMeds =
@@ -359,10 +557,10 @@ Rx
 
     try {
       final List<MedicineSaveInput> batchInputs = <MedicineSaveInput>[
-        for (final ScannedMedicineCandidate c in selected)
+        for (final ScannedMedicineCandidate c in readyToAdd)
           MedicineSaveInput(
             personId: personId,
-            name: c.name.trim().isEmpty ? 'Medicine' : c.name.trim(),
+            name: c.name.trim(),
             strength: c.strength.trim(),
             genericName: c.genericName.trim(),
             colorHex: c.colorHex,
@@ -379,8 +577,6 @@ Rx
             courseDays: c.courseDays,
           ),
       ];
-      // Single DB transaction + single dose horizon generation; defer notification
-      // reconciliation to WeekTrayService.refillTray triggered right after.
       await lifecycle.saveMedicinesBatch(batchInputs, reconcile: false);
 
       ref.read(todayViewModeProvider.notifier).select(TodayViewMode.week);
@@ -392,7 +588,7 @@ Rx
       if (isModal && nav.canPop()) {
         nav.pop(true);
       }
-      context.go('/today');
+      GoRouter.maybeOf(context)?.go('/today');
     } finally {
       if (mounted) {
         setState(() {
@@ -414,9 +610,32 @@ Rx
     });
   }
 
+  void _selectCandidateName(String id, int candIndex) {
+    _updateCandidate(id, (ScannedMedicineCandidate cur) {
+      if (candIndex < 0 || candIndex >= cur.candidateNames.length) {
+        return cur;
+      }
+      final String pickedName = cur.candidateNames[candIndex];
+      final IndianMedicineEntry? entry = IndianMedicineCatalog.matchFromEntries(
+        _catalog,
+        pickedName,
+      );
+      final String norm = IndianMedicineCatalog.normalize(pickedName);
+      return cur.copyWith(
+        name: pickedName,
+        genericName: entry?.genericName ?? pickedName,
+        ingredients: entry?.ingredients ?? <String>[norm],
+        selectedCandidateIndex: candIndex,
+        // Changing candidate requires re-ticking "I checked this".
+        selected: false,
+      );
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final MediRemThemeTokens tokens = context.tokens;
+    final AppLocalizations l10n = pharmacyL10n(context);
     final bool reducedMotion = ref.watch(reducedMotionProvider);
     if (reducedMotion || _step != _ScanStep.viewfinder) {
       if (_beamController.isAnimating) {
@@ -426,6 +645,17 @@ Rx
       _beamController.repeat(reverse: true);
     }
     final double bottomInset = MediaQuery.of(context).viewInsets.bottom;
+
+    final String headerTitle = switch (_step) {
+      _ScanStep.viewfinder => l10n.scanSheetTitle,
+      _ScanStep.cropper => l10n.scanCropTitle,
+      _ScanStep.triage => l10n.scanTriageTitle,
+      _ScanStep.consent => l10n.scanConsentTitle,
+      _ScanStep.aiUnavailable => l10n.scanAiUnavailableTitle,
+      _ScanStep.typeSearch => l10n.scanTypeTitle,
+      _ScanStep.review =>
+        _candidates.isEmpty ? l10n.scanReviewNoMeds : l10n.scanReviewTitle,
+    };
 
     return SafeArea(
       top: false,
@@ -462,19 +692,13 @@ Rx
                   children: <Widget>[
                     Expanded(
                       child: Text(
-                        _step == _ScanStep.review
-                            ? _candidates.isEmpty
-                                  ? 'No medicines found'
-                                  : 'Found ${_candidates.length} ${_candidates.length == 1 ? 'medicine' : 'medicines'}'
-                            : _step == _ScanStep.textEntry
-                            ? 'Enter prescription text'
-                            : 'Scan a prescription',
+                        headerTitle,
                         style: AppTypography.serifHeader(tokens),
                       ),
                     ),
                     Semantics(
                       button: true,
-                      label: 'Close scan sheet',
+                      label: l10n.scanCloseLabel,
                       child: IconButton(
                         constraints: const BoxConstraints(
                           minWidth: 44,
@@ -501,10 +725,18 @@ Rx
                 child: switch (_step) {
                   _ScanStep.viewfinder => _buildViewfinderBody(
                     tokens,
+                    l10n,
                     reducedMotion,
                   ),
-                  _ScanStep.textEntry => _buildTextEntryBody(tokens),
-                  _ScanStep.review => _buildReviewBody(tokens),
+                  _ScanStep.cropper => _buildCropperBody(tokens, l10n),
+                  _ScanStep.triage => _buildTriageBody(tokens, l10n),
+                  _ScanStep.consent => _buildConsentBody(tokens, l10n),
+                  _ScanStep.aiUnavailable => _buildAiUnavailableBody(
+                    tokens,
+                    l10n,
+                  ),
+                  _ScanStep.typeSearch => _buildTypeSearchBody(tokens, l10n),
+                  _ScanStep.review => _buildReviewBody(tokens, l10n),
                 },
               ),
             ],
@@ -514,20 +746,21 @@ Rx
     );
   }
 
-  Widget _buildViewfinderBody(MediRemThemeTokens tokens, bool reducedMotion) {
+  Widget _buildViewfinderBody(
+    MediRemThemeTokens tokens,
+    AppLocalizations l10n,
+    bool reducedMotion,
+  ) {
     final double screenHeight = MediaQuery.of(context).size.height;
-    final double viewfinderHeight = (screenHeight * 0.48).clamp(240.0, 500.0);
+    final double viewfinderHeight = (screenHeight * 0.42).clamp(210.0, 440.0);
 
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          Text(
-            'Processed on this device only. Nothing is uploaded or saved.',
-            style: AppTypography.small(tokens),
-          ),
-          const SizedBox(height: 12),
+          Text(l10n.scanPrivacyOnDevice, style: AppTypography.small(tokens)),
+          const SizedBox(height: 10),
           ClipRRect(
             borderRadius: BorderRadius.circular(tokens.radiusCard),
             child: Container(
@@ -560,10 +793,10 @@ Rx
                             const SizedBox(height: 10),
                             Text(
                               _permissionDenied
-                                  ? 'Camera access was denied. Enable camera permission in settings or enter text below.'
+                                  ? l10n.scanCameraDenied
                                   : _cameraUnavailable
-                                  ? 'Camera preview unavailable here. You can type, paste, or try a sample prescription.'
-                                  : 'Starting camera...',
+                                  ? l10n.scanCameraUnavailable
+                                  : l10n.scanStartingCamera,
                               textAlign: TextAlign.center,
                               style: AppTypography.small(
                                 tokens,
@@ -573,7 +806,7 @@ Rx
                         ),
                       ),
                     ),
-                  _ViewfinderBrackets(color: tokens.mark),
+                  ViewfinderBrackets(color: tokens.mark),
                   if (!reducedMotion)
                     AnimatedBuilder(
                       animation: _beamController,
@@ -600,86 +833,66 @@ Rx
                         color: tokens.mark,
                       ),
                     ),
-                  Positioned(
-                    left: 12,
-                    right: 12,
-                    bottom: 12,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 8,
-                      ),
-                      decoration: BoxDecoration(
-                        color: MediRemThemeTokens.light.ink.withValues(
-                          alpha: 0.82,
-                        ),
-                        borderRadius: BorderRadius.circular(
-                          tokens.radiusCompartment,
-                        ),
-                      ),
-                      child: Text(
-                        'Reading handwriting and printed text...',
-                        textAlign: TextAlign.center,
-                        style: AppTypography.small(
-                          tokens,
-                        ).copyWith(color: MediRemThemeTokens.light.on),
-                      ),
-                    ),
-                  ),
                 ],
               ),
             ),
           ),
+          const SizedBox(height: 10),
+          Text(l10n.scanCaptureTips, style: AppTypography.small(tokens)),
           if (_statusMessage != null) ...<Widget>[
-            const SizedBox(height: 10),
+            const SizedBox(height: 8),
             Text(
               _statusMessage!,
               style: AppTypography.small(tokens).copyWith(color: tokens.soon),
             ),
           ],
           const SizedBox(height: 14),
-          AppButton(
-            text: _scanningFrame
-                ? 'Reading...'
-                : _cameraReady
-                ? 'Scan now'
-                : 'Type or paste text',
-            isFullWidth: true,
-            icon: AppIcon(AppIconType.scan, size: 18, color: tokens.on),
-            onPressed: _scanningFrame ? null : _onScanNow,
+          if (_cameraReady) ...<Widget>[
+            AppButton(
+              text: l10n.scanCaptureAndCrop,
+              isFullWidth: true,
+              icon: AppIcon(AppIconType.scan, size: 18, color: tokens.on),
+              onPressed: _scanningFrame ? null : _captureToCropper,
+            ),
+            const SizedBox(height: 10),
+          ],
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: AppButton(
+                  text: l10n.scanTryPrinted,
+                  variant: AppButtonVariant.soft,
+                  onPressed: () => _runSampleScan(handwritten: false),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: AppButton(
+                  text: l10n.scanTryHandwritten,
+                  variant: AppButtonVariant.soft,
+                  onPressed: () => _runSampleScan(handwritten: true),
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 10),
           Row(
             children: <Widget>[
-              if (_cameraReady)
+              if (_permissionDenied) ...<Widget>[
                 Expanded(
                   child: AppButton(
-                    text: 'Type text',
-                    variant: AppButtonVariant.soft,
-                    onPressed: () {
-                      unawaited(_stopCameraStream());
-                      setState(() {
-                        _step = _ScanStep.textEntry;
-                        _statusMessage = null;
-                      });
-                    },
-                  ),
-                ),
-              if (_cameraReady) const SizedBox(width: 8),
-              if (_permissionDenied)
-                Expanded(
-                  child: AppButton(
-                    text: 'Retry camera',
+                    text: l10n.scanRetryCamera,
                     variant: AppButtonVariant.soft,
                     onPressed: _initCamera,
                   ),
                 ),
-              if (_permissionDenied) const SizedBox(width: 8),
+                const SizedBox(width: 8),
+              ],
               Expanded(
                 child: AppButton(
-                  text: 'Try sample',
+                  text: l10n.scanTypeInstead,
                   variant: AppButtonVariant.soft,
-                  onPressed: () => _parseAndOpenReview(_samplePrescription),
+                  onPressed: () => _openTypeSearch(),
                 ),
               ),
             ],
@@ -705,39 +918,89 @@ Rx
     );
   }
 
-  Widget _buildTextEntryBody(MediRemThemeTokens tokens) {
+  Widget _buildCropperBody(MediRemThemeTokens tokens, AppLocalizations l10n) {
+    final ProcessedScanImage? preview = _processedPreview;
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          Text(
-            'Paste or type lines from a prescription or medicine strip.',
-            style: AppTypography.small(tokens),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _manualTextCtrl,
-            maxLines: 6,
-            minLines: 4,
-            decoration: InputDecoration(
-              hintText:
-                  'Tab Dolo 650 mg 1-0-1 After food x 5 days\nCap Pan-D 1-0-0 Before breakfast',
-              filled: true,
-              fillColor: tokens.bg,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(tokens.radiusCompartment),
-                borderSide: BorderSide(color: tokens.line),
+          Text(l10n.scanCropHint, style: AppTypography.small(tokens)),
+          const SizedBox(height: 10),
+          if (preview != null && preview.pngBytes.isNotEmpty)
+            ClipRRect(
+              borderRadius: BorderRadius.circular(tokens.radiusCard),
+              child: Container(
+                height: 220,
+                decoration: BoxDecoration(
+                  color: tokens.bg,
+                  borderRadius: BorderRadius.circular(tokens.radiusCard),
+                  border: Border.all(
+                    color: tokens.line,
+                    width: tokens.borderWidth,
+                  ),
+                ),
+                child: Image.memory(
+                  preview.pngBytes,
+                  fit: BoxFit.contain,
+                  gaplessPlayback: true,
+                ),
               ),
             ),
-            style: AppTypography.body(tokens),
+          const SizedBox(height: 10),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(
+              l10n.scanEnhanceToggle,
+              style: AppTypography.body(tokens),
+            ),
+            value: _enhanceContrast,
+            onChanged: (bool v) async {
+              setState(() => _enhanceContrast = v);
+              await _rebuildProcessedPreview();
+              if (mounted) setState(() {});
+            },
           ),
-          const SizedBox(height: 14),
+          Row(
+            children: <Widget>[
+              Text('Top', style: AppTypography.small(tokens)),
+              Expanded(
+                child: Slider(
+                  value: _cropRect.top,
+                  min: 0.0,
+                  max: (_cropRect.bottom - 0.12).clamp(0.0, 0.85),
+                  onChanged: (double v) async {
+                    setState(() {
+                      _cropRect = _cropRect.copyWith(top: v);
+                    });
+                    await _rebuildProcessedPreview();
+                    if (mounted) setState(() {});
+                  },
+                ),
+              ),
+              Text('Bottom', style: AppTypography.small(tokens)),
+              Expanded(
+                child: Slider(
+                  value: _cropRect.bottom,
+                  min: (_cropRect.top + 0.12).clamp(0.15, 1.0),
+                  max: 1.0,
+                  onChanged: (double v) async {
+                    setState(() {
+                      _cropRect = _cropRect.copyWith(bottom: v);
+                    });
+                    await _rebuildProcessedPreview();
+                    if (mounted) setState(() {});
+                  },
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
           Row(
             children: <Widget>[
               Expanded(
                 child: AppButton(
-                  text: 'Back',
+                  text: l10n.actionBack,
                   variant: AppButtonVariant.soft,
                   onPressed: () {
                     setState(() => _step = _ScanStep.viewfinder);
@@ -749,8 +1012,8 @@ Rx
               Expanded(
                 flex: 2,
                 child: AppButton(
-                  text: 'Read prescription',
-                  onPressed: () => _parseAndOpenReview(_manualTextCtrl.text),
+                  text: l10n.scanReadCropped,
+                  onPressed: _scanningFrame ? null : _readCroppedPhoto,
                 ),
               ),
             ],
@@ -760,7 +1023,266 @@ Rx
     );
   }
 
-  Widget _buildReviewBody(MediRemThemeTokens tokens) {
+  Widget _buildTriageBody(MediRemThemeTokens tokens, AppLocalizations l10n) {
+    final TriageAssessment triage =
+        _lastTriage ??
+        const TriageAssessment(
+          isLikelyHandwritten: true,
+          matchedWords: 0,
+          totalWords: 1,
+          matchRatio: 0.0,
+        );
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Text(
+            l10n.scanTriageBody(triage.matchedWords, triage.totalWords),
+            style: AppTypography.body(tokens).copyWith(color: tokens.mute),
+          ),
+          const SizedBox(height: 14),
+          _InfoChoiceCard(
+            title: l10n.scanTriageReadAiTitle,
+            body: l10n.scanTriageReadAiSub,
+          ),
+          const SizedBox(height: 10),
+          _InfoChoiceCard(
+            title: l10n.scanTriageTypeTitle,
+            body: l10n.scanTriageTypeSub,
+          ),
+          const SizedBox(height: 16),
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: AppButton(
+                  text: l10n.scanTriageReadAiButton,
+                  onPressed: _onReadWithAiPressed,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: AppButton(
+                  text: l10n.scanTriageTypeButton,
+                  variant: AppButtonVariant.soft,
+                  onPressed: () => _openTypeSearch(),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          AppButton(
+            text: l10n.easyWizardCancel,
+            variant: AppButtonVariant.soft,
+            isFullWidth: true,
+            onPressed: () =>
+                Navigator.of(context, rootNavigator: true).pop(false),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildConsentBody(MediRemThemeTokens tokens, AppLocalizations l10n) {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          for (final String bullet in <String>[
+            l10n.scanConsentBullet1,
+            l10n.scanConsentBullet2,
+            l10n.scanConsentBullet3,
+            l10n.scanConsentBullet4,
+          ])
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text('• ', style: AppTypography.bodyBold(tokens)),
+                  Expanded(
+                    child: Text(bullet, style: AppTypography.body(tokens)),
+                  ),
+                ],
+              ),
+            ),
+          const SizedBox(height: 14),
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: AppButton(
+                  text: l10n.scanConsentSend,
+                  onPressed: () => _invokeAiWithConsent(
+                    ScanUploadConsent(
+                      granted: true,
+                      grantedAtUtc: DateTime.now().toUtc(),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: AppButton(
+                  text: l10n.scanConsentDontSend,
+                  variant: AppButtonVariant.soft,
+                  onPressed: () => setState(() => _step = _ScanStep.triage),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAiUnavailableBody(
+    MediRemThemeTokens tokens,
+    AppLocalizations l10n,
+  ) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Text(l10n.scanAiUnavailableBody, style: AppTypography.body(tokens)),
+          const SizedBox(height: 16),
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: AppButton(
+                  text: l10n.actionBack,
+                  variant: AppButtonVariant.soft,
+                  onPressed: () => setState(() => _step = _ScanStep.triage),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                flex: 2,
+                child: AppButton(
+                  text: l10n.scanTriageTypeButton,
+                  onPressed: () => _openTypeSearch(),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTypeSearchBody(
+    MediRemThemeTokens tokens,
+    AppLocalizations l10n,
+  ) {
+    final String querySanitized = PrescriptionParser.sanitizeTypedMedicineName(
+      _searchCtrl.text,
+    );
+    final List<IndianMedicineEntry> suggestions =
+        IndianMedicineCatalog.searchEntries(_catalog, querySanitized, limit: 6);
+    final bool hasExactMatch = suggestions.any(
+      (IndianMedicineEntry e) =>
+          e.brand.toLowerCase() == querySanitized.toLowerCase(),
+    );
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Text(l10n.scanTypeSub, style: AppTypography.small(tokens)),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _searchCtrl,
+            maxLength: PrescriptionParser.maxTypedNameLength,
+            decoration: InputDecoration(
+              hintText: l10n.scanTypeSearchHint,
+              counterText: '',
+              filled: true,
+              fillColor: tokens.bg,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(tokens.radiusCompartment),
+                borderSide: BorderSide(color: tokens.line),
+              ),
+            ),
+            style: AppTypography.body(tokens),
+            onChanged: (_) => setState(() {}),
+          ),
+          const SizedBox(height: 10),
+          for (final IndianMedicineEntry entry in suggestions) ...<Widget>[
+            _SuggestionRow(
+              label: entry.brand,
+              subtitle: entry.genericName,
+              onTap: () => _pickTypedMedicine(entry.brand),
+            ),
+            const SizedBox(height: 6),
+          ],
+          if (querySanitized.isNotEmpty && !hasExactMatch) ...<Widget>[
+            _SuggestionRow(
+              label: l10n.scanUseAsTyped(querySanitized),
+              onTap: () => _pickTypedMedicine(querySanitized),
+            ),
+            const SizedBox(height: 6),
+          ],
+          TextButton(
+            style: TextButton.styleFrom(
+              minimumSize: const Size(44, 44),
+              alignment: Alignment.centerLeft,
+              foregroundColor: tokens.ink,
+            ),
+            onPressed: () => setState(() => _showPasteLines = !_showPasteLines),
+            child: Text(
+              l10n.scanPasteLinesToggle,
+              style: AppTypography.smallBold(
+                tokens,
+              ).copyWith(decoration: TextDecoration.underline),
+            ),
+          ),
+          if (_showPasteLines) ...<Widget>[
+            TextField(
+              controller: _pasteCtrl,
+              maxLines: 4,
+              minLines: 3,
+              decoration: InputDecoration(
+                hintText: 'Tab Telma 40 mg 1-0-0 x 10 days',
+                filled: true,
+                fillColor: tokens.bg,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(tokens.radiusCompartment),
+                ),
+              ),
+              style: AppTypography.body(tokens),
+            ),
+            const SizedBox(height: 10),
+            AppButton(
+              text: l10n.scanReadPrescription,
+              isFullWidth: true,
+              onPressed: () => _parseTextAndOpenReview(_pasteCtrl.text),
+            ),
+            const SizedBox(height: 10),
+          ],
+          AppButton(
+            text: l10n.actionBack,
+            variant: AppButtonVariant.soft,
+            isFullWidth: true,
+            onPressed: () {
+              setState(() {
+                _step = _candidates.isNotEmpty
+                    ? _ScanStep.review
+                    : _ScanStep.viewfinder;
+              });
+              if (_step == _ScanStep.viewfinder) {
+                unawaited(_resumeCameraStream());
+              }
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildReviewBody(MediRemThemeTokens tokens, AppLocalizations l10n) {
     if (_candidates.isEmpty) {
       return Padding(
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
@@ -768,25 +1290,21 @@ Rx
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            Text(
-              'We could not match medicine lines from that text. Try scanning again or enter the lines manually.',
-              style: AppTypography.body(tokens),
-            ),
+            Text(l10n.scanReviewEmptyBody, style: AppTypography.body(tokens)),
             const SizedBox(height: 16),
             Row(
               children: <Widget>[
                 Expanded(
                   child: AppButton(
-                    text: 'Type or paste',
+                    text: l10n.scanTypeInstead,
                     variant: AppButtonVariant.soft,
-                    onPressed: () =>
-                        setState(() => _step = _ScanStep.textEntry),
+                    onPressed: () => _openTypeSearch(),
                   ),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
                   child: AppButton(
-                    text: 'Scan again',
+                    text: l10n.scanScanAgain,
                     onPressed: () {
                       setState(() => _step = _ScanStep.viewfinder);
                       if (!_cameraReady &&
@@ -831,8 +1349,8 @@ Rx
       systemUses24Hour: system24,
     );
 
-    final int selectedCount = _candidates
-        .where((ScannedMedicineCandidate c) => c.selected)
+    final int checkedCount = _candidates
+        .where((ScannedMedicineCandidate c) => c.isReadyToAdd)
         .length;
 
     return Column(
@@ -843,7 +1361,7 @@ Rx
           child: Align(
             alignment: Alignment.centerLeft,
             child: Text(
-              'Check each one, then fill your tray.',
+              l10n.scanReviewWarning,
               style: AppTypography.small(tokens),
             ),
           ),
@@ -855,17 +1373,21 @@ Rx
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
                 if (duplicates.isNotEmpty) ...<Widget>[
-                  _DuplicateWarningCard(warnings: duplicates),
+                  ScanDuplicateWarningCard(warnings: duplicates),
                   const SizedBox(height: 12),
                 ],
                 for (final ScannedMedicineCandidate c
                     in _candidates) ...<Widget>[
-                  _ScannedCandidateCard(
+                  ScanCandidateCard(
                     candidate: c,
+                    catalog: _catalog,
                     formatHm: formatHm,
                     expanded: _expandedEditorIds.contains(c.id),
                     slotChoices: _slotChoices,
-                    onToggleSelect: () => _updateCandidate(
+                    onSelectCandidateName: (int j) =>
+                        _selectCandidateName(c.id, j),
+                    onTypeName: () => _openTypeSearch(editingCandidateId: c.id),
+                    onToggleChecked: () => _updateCandidate(
                       c.id,
                       (ScannedMedicineCandidate cur) =>
                           cur.copyWith(selected: !cur.selected),
@@ -892,28 +1414,42 @@ Rx
             color: tokens.card,
             border: Border(top: BorderSide(color: tokens.line, width: 1)),
           ),
-          child: Row(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              Expanded(
-                flex: 3,
-                child: AppButton(
-                  text: 'Cancel',
-                  variant: AppButtonVariant.soft,
-                  onPressed: _saving
-                      ? null
-                      : () => Navigator.of(
-                          context,
-                          rootNavigator: true,
-                        ).pop(false),
-                ),
+              AppButton(
+                text: _saving
+                    ? '...'
+                    : checkedCount == 0
+                    ? l10n.scanTickLinesPrompt
+                    : l10n.scanAddNMedicines(checkedCount),
+                isFullWidth: true,
+                onPressed: checkedCount > 0 && !_saving ? _fillTray : null,
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                flex: 4,
-                child: AppButton(
-                  text: _saving ? 'Filling...' : 'Fill my tray',
-                  onPressed: selectedCount > 0 && !_saving ? _fillTray : null,
-                ),
+              const SizedBox(height: 8),
+              Row(
+                children: <Widget>[
+                  Expanded(
+                    child: AppButton(
+                      text: l10n.scanPlusTypeOne,
+                      variant: AppButtonVariant.soft,
+                      onPressed: _saving ? null : () => _openTypeSearch(),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: AppButton(
+                      text: l10n.easyWizardCancel,
+                      variant: AppButtonVariant.soft,
+                      onPressed: _saving
+                          ? null
+                          : () => Navigator.of(
+                              context,
+                              rootNavigator: true,
+                            ).pop(false),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
@@ -923,76 +1459,11 @@ Rx
   }
 }
 
-class _ViewfinderBrackets extends StatelessWidget {
-  const _ViewfinderBrackets({required this.color});
+class _InfoChoiceCard extends StatelessWidget {
+  const _InfoChoiceCard({required this.title, required this.body});
 
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return CustomPaint(painter: _BracketPainter(color: color));
-  }
-}
-
-class _BracketPainter extends CustomPainter {
-  _BracketPainter({required this.color});
-
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final Paint paint = Paint()
-      ..color = color
-      ..strokeWidth = 3
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round;
-
-    const double pad = 16;
-    const double arm = 22;
-
-    // Top-left
-    canvas.drawPath(
-      Path()
-        ..moveTo(pad, pad + arm)
-        ..lineTo(pad, pad)
-        ..lineTo(pad + arm, pad),
-      paint,
-    );
-    // Top-right
-    canvas.drawPath(
-      Path()
-        ..moveTo(size.width - pad - arm, pad)
-        ..lineTo(size.width - pad, pad)
-        ..lineTo(size.width - pad, pad + arm),
-      paint,
-    );
-    // Bottom-left
-    canvas.drawPath(
-      Path()
-        ..moveTo(pad, size.height - pad - arm)
-        ..lineTo(pad, size.height - pad)
-        ..lineTo(pad + arm, size.height - pad),
-      paint,
-    );
-    // Bottom-right
-    canvas.drawPath(
-      Path()
-        ..moveTo(size.width - pad - arm, size.height - pad)
-        ..lineTo(size.width - pad, size.height - pad)
-        ..lineTo(size.width - pad, size.height - pad - arm),
-      paint,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant _BracketPainter oldDelegate) =>
-      oldDelegate.color != color;
-}
-
-class _DuplicateWarningCard extends StatelessWidget {
-  const _DuplicateWarningCard({required this.warnings});
-
-  final List<DuplicateIngredientWarning> warnings;
+  final String title;
+  final String body;
 
   @override
   Widget build(BuildContext context) {
@@ -1000,340 +1471,31 @@ class _DuplicateWarningCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: Color.alphaBlend(
-          tokens.soon.withValues(alpha: 0.12),
-          tokens.card,
-        ),
-        borderRadius: BorderRadius.circular(tokens.radiusCard),
-        border: Border.all(color: tokens.soon, width: tokens.borderWidth),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Padding(
-            padding: const EdgeInsets.only(top: 2),
-            child: AppIcon(AppIconType.alert, size: 18, color: tokens.soon),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text('Heads up', style: AppTypography.bodyBold(tokens)),
-                const SizedBox(height: 4),
-                for (final DuplicateIngredientWarning w
-                    in warnings) ...<Widget>[
-                  Text(w.message, style: AppTypography.small(tokens)),
-                  const SizedBox(height: 2),
-                ],
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ScannedCandidateCard extends StatelessWidget {
-  const _ScannedCandidateCard({
-    required this.candidate,
-    required this.formatHm,
-    required this.expanded,
-    required this.slotChoices,
-    required this.onToggleSelect,
-    required this.onToggleExpand,
-    required this.onChanged,
-  });
-
-  final ScannedMedicineCandidate candidate;
-  final String Function(String hm) formatHm;
-  final bool expanded;
-  final List<({String hm, String label})> slotChoices;
-  final VoidCallback onToggleSelect;
-  final VoidCallback onToggleExpand;
-  final ValueChanged<ScannedMedicineCandidate> onChanged;
-
-  Color _parseColor(String hex) {
-    final String clean = hex.replaceFirst('#', '');
-    final int? value = int.tryParse('FF$clean', radix: 16);
-    return Color(value ?? 0xFFE65100);
-  }
-
-  StatusTag _confidenceTag() {
-    switch (candidate.confidenceLevel) {
-      case ScanConfidenceLevel.high:
-        return const StatusTag.ok('High match');
-      case ScanConfidenceLevel.medium:
-        return const StatusTag.warn('Check details');
-      case ScanConfidenceLevel.low:
-        return const StatusTag.alert('Needs review');
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final MediRemThemeTokens tokens = context.tokens;
-    String titleText = candidate.name;
-    if (candidate.strength.isNotEmpty) {
-      final String normName = candidate.name.toLowerCase().trim();
-      final String normStrength = candidate.strength.toLowerCase().trim();
-      final String numOnly = normStrength.split(' ').first;
-      if (numOnly.isNotEmpty && normName.endsWith(numOnly)) {
-        final String unitOnly = candidate.strength
-            .trim()
-            .substring(numOnly.length)
-            .trim();
-        titleText = unitOnly.isEmpty
-            ? candidate.name
-            : '${candidate.name} $unitOnly';
-      } else if (!normName.contains(normStrength.replaceAll(' ', ''))) {
-        titleText = '${candidate.name} ${candidate.strength}';
-      }
-    }
-    final String schedule = candidate.scheduleSummary(formatHm);
-    final String subtitle = candidate.instructions.isNotEmpty
-        ? '$schedule · ${candidate.instructions}'
-        : schedule;
-
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
         color: tokens.bg,
         borderRadius: BorderRadius.circular(tokens.radiusCard),
-        border: Border.all(
-          color: candidate.selected ? tokens.ink : tokens.line,
-          width: candidate.selected
-              ? tokens.selectedBorderWidth
-              : tokens.borderWidth,
-        ),
+        border: Border.all(color: tokens.line, width: tokens.borderWidth),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: <Widget>[
-              Semantics(
-                toggled: candidate.selected,
-                label: 'Include ${candidate.name}',
-                child: InkWell(
-                  onTap: onToggleSelect,
-                  borderRadius: BorderRadius.circular(tokens.radiusCompartment),
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(
-                      minWidth: 44,
-                      minHeight: 44,
-                    ),
-                    child: Center(
-                      child: Container(
-                        width: 24,
-                        height: 24,
-                        decoration: BoxDecoration(
-                          color: candidate.selected ? tokens.ink : tokens.card,
-                          borderRadius: BorderRadius.circular(7),
-                          border: Border.all(
-                            color: candidate.selected
-                                ? tokens.ink
-                                : tokens.line,
-                            width: tokens.borderWidth,
-                          ),
-                        ),
-                        child: candidate.selected
-                            ? Center(
-                                child: AppIcon(
-                                  AppIconType.check,
-                                  size: 14,
-                                  color: tokens.on,
-                                ),
-                              )
-                            : null,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 4),
-              PillView.swatch(
-                color: _parseColor(candidate.colorHex),
-                shape: candidate.shape,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(titleText, style: AppTypography.bodyBold(tokens)),
-                    const SizedBox(height: 2),
-                    Text(subtitle, style: AppTypography.small(tokens)),
-                    const SizedBox(height: 6),
-                    _confidenceTag(),
-                  ],
-                ),
-              ),
-              Semantics(
-                button: true,
-                label: expanded
-                    ? 'Done editing ${candidate.name}'
-                    : 'Edit ${candidate.name}',
-                child: TextButton(
-                  style: TextButton.styleFrom(
-                    minimumSize: const Size(44, 44),
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    foregroundColor: tokens.ink,
-                  ),
-                  onPressed: onToggleExpand,
-                  child: Text(
-                    expanded ? 'Done' : 'Edit',
-                    style: AppTypography.smallBold(tokens),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          if (expanded) ...<Widget>[
-            const SizedBox(height: 12),
-            Divider(color: tokens.line, height: 1),
-            const SizedBox(height: 12),
-            Row(
-              children: <Widget>[
-                Expanded(
-                  flex: 2,
-                  child: TextFormField(
-                    initialValue: candidate.name,
-                    decoration: InputDecoration(
-                      labelText: 'Medicine name',
-                      filled: true,
-                      fillColor: tokens.card,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(
-                          tokens.radiusCompartment,
-                        ),
-                      ),
-                    ),
-                    style: AppTypography.body(tokens),
-                    onChanged: (String v) =>
-                        onChanged(candidate.copyWith(name: v)),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: TextFormField(
-                    initialValue: candidate.strength,
-                    decoration: InputDecoration(
-                      labelText: 'Strength',
-                      filled: true,
-                      fillColor: tokens.card,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(
-                          tokens.radiusCompartment,
-                        ),
-                      ),
-                    ),
-                    style: AppTypography.body(tokens),
-                    onChanged: (String v) =>
-                        onChanged(candidate.copyWith(strength: v)),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Text('Times of day', style: AppTypography.smallBold(tokens)),
-            const SizedBox(height: 6),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: <Widget>[
-                for (final ({String hm, String label}) slot in slotChoices)
-                  _TimeChoiceChip(
-                    label: slot.label,
-                    selected:
-                        !candidate.isAsNeeded &&
-                        candidate.timesHm.contains(slot.hm),
-                    onTap: () {
-                      final List<String> next = List<String>.from(
-                        candidate.timesHm,
-                      );
-                      if (next.contains(slot.hm)) {
-                        if (next.length > 1) {
-                          next.remove(slot.hm);
-                        }
-                      } else {
-                        next.add(slot.hm);
-                        next.sort();
-                      }
-                      onChanged(
-                        candidate.copyWith(isAsNeeded: false, timesHm: next),
-                      );
-                    },
-                  ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            SizedBox(
-              width: 160,
-              child: TextFormField(
-                initialValue: candidate.courseDays?.toString() ?? '',
-                keyboardType: TextInputType.number,
-                inputFormatters: <TextInputFormatter>[
-                  FilteringTextInputFormatter.digitsOnly,
-                ],
-                decoration: InputDecoration(
-                  labelText: 'Course days (optional)',
-                  filled: true,
-                  fillColor: tokens.card,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(
-                      tokens.radiusCompartment,
-                    ),
-                  ),
-                ),
-                style: AppTypography.body(tokens),
-                onChanged: (String v) {
-                  final int? days = int.tryParse(v.trim());
-                  onChanged(
-                    ScannedMedicineCandidate(
-                      id: candidate.id,
-                      name: candidate.name,
-                      strength: candidate.strength,
-                      genericName: candidate.genericName,
-                      ingredients: candidate.ingredients,
-                      colorHex: candidate.colorHex,
-                      shape: candidate.shape,
-                      doseAmount: candidate.doseAmount,
-                      unit: candidate.unit,
-                      timesHm: candidate.timesHm,
-                      isAsNeeded: candidate.isAsNeeded,
-                      ruleType: days != null && days > 0
-                          ? 'courseDays'
-                          : 'daily',
-                      courseDays: days != null && days > 0 ? days : null,
-                      instructions: candidate.instructions,
-                      stockCount: candidate.stockCount,
-                      confidence: candidate.confidence,
-                      rawLine: candidate.rawLine,
-                      selected: candidate.selected,
-                    ),
-                  );
-                },
-              ),
-            ),
-          ],
+          Text(title, style: AppTypography.bodyBold(tokens)),
+          const SizedBox(height: 4),
+          Text(body, style: AppTypography.small(tokens)),
         ],
       ),
     );
   }
 }
 
-class _TimeChoiceChip extends StatelessWidget {
-  const _TimeChoiceChip({
+class _SuggestionRow extends StatelessWidget {
+  const _SuggestionRow({
     required this.label,
-    required this.selected,
+    this.subtitle,
     required this.onTap,
   });
 
   final String label;
-  final bool selected;
+  final String? subtitle;
   final VoidCallback onTap;
 
   @override
@@ -1341,29 +1503,32 @@ class _TimeChoiceChip extends StatelessWidget {
     final MediRemThemeTokens tokens = context.tokens;
     return Semantics(
       button: true,
-      selected: selected,
       label: label,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(tokens.radiusButton),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 44),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            decoration: BoxDecoration(
-              color: selected ? tokens.ink : tokens.card,
-              borderRadius: BorderRadius.circular(tokens.radiusButton),
-              border: Border.all(
-                color: selected ? tokens.ink : tokens.line,
-                width: tokens.borderWidth,
+        borderRadius: BorderRadius.circular(tokens.radiusCompartment),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 48),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(
+            color: tokens.bg,
+            borderRadius: BorderRadius.circular(tokens.radiusCompartment),
+            border: Border.all(color: tokens.line, width: tokens.borderWidth),
+          ),
+          child: Row(
+            children: <Widget>[
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(label, style: AppTypography.bodyBold(tokens)),
+                    if (subtitle != null && subtitle!.isNotEmpty)
+                      Text(subtitle!, style: AppTypography.small(tokens)),
+                  ],
+                ),
               ),
-            ),
-            child: Text(
-              label,
-              style: AppTypography.smallBold(
-                tokens,
-              ).copyWith(color: selected ? tokens.on : tokens.ink),
-            ),
+              AppIcon(AppIconType.chevron, size: 18, color: tokens.mute),
+            ],
           ),
         ),
       ),

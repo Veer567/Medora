@@ -81,6 +81,10 @@ UserSetting _settings({
     simpleMode: false,
     soundEnabled: true,
     reducedMotion: false,
+    easyModeEnabled: false,
+    easyNotifyHelperOnMissed: true,
+    easyAutoReadAloud: false,
+    scanAskBeforeUpload: true,
   );
 }
 

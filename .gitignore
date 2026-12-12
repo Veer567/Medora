@@ -59,6 +59,7 @@ android/key.properties
 .env
 .env.*
 !.env.example
+ios/Flutter/Secrets.xcconfig
 secrets.json
 google-services.json
 GoogleService-Info.plist

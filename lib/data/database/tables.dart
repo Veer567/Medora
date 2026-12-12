@@ -196,6 +196,22 @@ class UserSettings extends Table {
   BoolColumn get reducedMotion =>
       boolean().withDefault(const Constant(false))();
 
+  /// Spec 3.27 (Phase 5B): Easy mode for older adults.
+  /// Helper PIN hash & salt stay strictly in FlutterSecureStorage, never DB.
+  BoolColumn get easyModeEnabled =>
+      boolean().withDefault(const Constant(false))();
+  TextColumn get easyHelperName => text().nullable()();
+  TextColumn get easyHelperPhone => text().nullable()();
+  BoolColumn get easyNotifyHelperOnMissed =>
+      boolean().withDefault(const Constant(true))();
+  BoolColumn get easyAutoReadAloud =>
+      boolean().withDefault(const Constant(false))();
+
+  /// Spec 3.28 (Phase 9): consent switch "Ask me every time" before sending a
+  /// cropped handwritten photo for AI reading (default ON).
+  BoolColumn get scanAskBeforeUpload =>
+      boolean().withDefault(const Constant(true))();
+
   DateTimeColumn get lastBackupDate => dateTime().nullable()();
   DateTimeColumn get backupNudgeDismissedAt => dateTime().nullable()();
 }

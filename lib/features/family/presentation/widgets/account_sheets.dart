@@ -5,6 +5,8 @@ import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/medirem_theme_tokens.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/status_tag.dart';
+import '../../../../l10n/app_localizations.dart';
+import '../../../../l10n/app_localizations_en.dart';
 import '../../data/family_models.dart';
 import '../../data/family_repository.dart';
 
@@ -58,24 +60,21 @@ class _SettingsAccountSectionState
   @override
   Widget build(BuildContext context) {
     final MediRemThemeTokens tokens = context.tokens;
+    final AppLocalizations l10n =
+        Localizations.of<AppLocalizations>(context, AppLocalizations) ??
+        AppLocalizationsEn();
     final AccountSession? session = ref.watch(accountSessionProvider).value;
 
     if (session == null) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          Text(
-            'You\'re using Medora as a guest',
-            style: AppTypography.bodyBold(tokens),
-          ),
+          Text(l10n.guestTitle, style: AppTypography.bodyBold(tokens)),
           const SizedBox(height: 4),
-          Text(
-            'Everything works without an account. Sign in only if you want to link family.',
-            style: AppTypography.small(tokens),
-          ),
+          Text(l10n.guestBody, style: AppTypography.small(tokens)),
           const SizedBox(height: 12),
           AppButton(
-            text: _signingIn ? 'Signing in...' : 'Sign in with Google',
+            text: _signingIn ? l10n.signingIn : l10n.signInWithGoogle,
             isFullWidth: true,
             onPressed: _signingIn
                 ? null
@@ -112,7 +111,7 @@ class _SettingsAccountSectionState
                 ],
               ),
             ),
-            const StatusTag.ok('Signed in'),
+            StatusTag.ok(l10n.signedInTag),
           ],
         ),
         const SizedBox(height: 12),

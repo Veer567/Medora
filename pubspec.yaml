@@ -48,6 +48,8 @@ dependencies:
   firebase_app_check: ^0.5.2
   cloud_functions: ^7.1.0
   home_widget: ^0.10.0
+  google_maps_flutter: ^2.20.1
+  flutter_tts: ^4.2.5
 
 dev_dependencies:
   flutter_test:

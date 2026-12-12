@@ -4124,6 +4124,87 @@ class $UserSettingsTable extends UserSettings
     ),
     defaultValue: const Constant(false),
   );
+  static const VerificationMeta _easyModeEnabledMeta = const VerificationMeta(
+    'easyModeEnabled',
+  );
+  @override
+  late final GeneratedColumn<bool> easyModeEnabled = GeneratedColumn<bool>(
+    'easy_mode_enabled',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("easy_mode_enabled" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _easyHelperNameMeta = const VerificationMeta(
+    'easyHelperName',
+  );
+  @override
+  late final GeneratedColumn<String> easyHelperName = GeneratedColumn<String>(
+    'easy_helper_name',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _easyHelperPhoneMeta = const VerificationMeta(
+    'easyHelperPhone',
+  );
+  @override
+  late final GeneratedColumn<String> easyHelperPhone = GeneratedColumn<String>(
+    'easy_helper_phone',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _easyNotifyHelperOnMissedMeta =
+      const VerificationMeta('easyNotifyHelperOnMissed');
+  @override
+  late final GeneratedColumn<bool> easyNotifyHelperOnMissed =
+      GeneratedColumn<bool>(
+        'easy_notify_helper_on_missed',
+        aliasedName,
+        false,
+        type: DriftSqlType.bool,
+        requiredDuringInsert: false,
+        defaultConstraints: GeneratedColumn.constraintIsAlways(
+          'CHECK ("easy_notify_helper_on_missed" IN (0, 1))',
+        ),
+        defaultValue: const Constant(true),
+      );
+  static const VerificationMeta _easyAutoReadAloudMeta = const VerificationMeta(
+    'easyAutoReadAloud',
+  );
+  @override
+  late final GeneratedColumn<bool> easyAutoReadAloud = GeneratedColumn<bool>(
+    'easy_auto_read_aloud',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("easy_auto_read_aloud" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _scanAskBeforeUploadMeta =
+      const VerificationMeta('scanAskBeforeUpload');
+  @override
+  late final GeneratedColumn<bool> scanAskBeforeUpload = GeneratedColumn<bool>(
+    'scan_ask_before_upload',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("scan_ask_before_upload" IN (0, 1))',
+    ),
+    defaultValue: const Constant(true),
+  );
   static const VerificationMeta _lastBackupDateMeta = const VerificationMeta(
     'lastBackupDate',
   );
@@ -4178,6 +4259,12 @@ class $UserSettingsTable extends UserSettings
     simpleMode,
     soundEnabled,
     reducedMotion,
+    easyModeEnabled,
+    easyHelperName,
+    easyHelperPhone,
+    easyNotifyHelperOnMissed,
+    easyAutoReadAloud,
+    scanAskBeforeUpload,
     lastBackupDate,
     backupNudgeDismissedAt,
   ];
@@ -4436,6 +4523,60 @@ class $UserSettingsTable extends UserSettings
         ),
       );
     }
+    if (data.containsKey('easy_mode_enabled')) {
+      context.handle(
+        _easyModeEnabledMeta,
+        easyModeEnabled.isAcceptableOrUnknown(
+          data['easy_mode_enabled']!,
+          _easyModeEnabledMeta,
+        ),
+      );
+    }
+    if (data.containsKey('easy_helper_name')) {
+      context.handle(
+        _easyHelperNameMeta,
+        easyHelperName.isAcceptableOrUnknown(
+          data['easy_helper_name']!,
+          _easyHelperNameMeta,
+        ),
+      );
+    }
+    if (data.containsKey('easy_helper_phone')) {
+      context.handle(
+        _easyHelperPhoneMeta,
+        easyHelperPhone.isAcceptableOrUnknown(
+          data['easy_helper_phone']!,
+          _easyHelperPhoneMeta,
+        ),
+      );
+    }
+    if (data.containsKey('easy_notify_helper_on_missed')) {
+      context.handle(
+        _easyNotifyHelperOnMissedMeta,
+        easyNotifyHelperOnMissed.isAcceptableOrUnknown(
+          data['easy_notify_helper_on_missed']!,
+          _easyNotifyHelperOnMissedMeta,
+        ),
+      );
+    }
+    if (data.containsKey('easy_auto_read_aloud')) {
+      context.handle(
+        _easyAutoReadAloudMeta,
+        easyAutoReadAloud.isAcceptableOrUnknown(
+          data['easy_auto_read_aloud']!,
+          _easyAutoReadAloudMeta,
+        ),
+      );
+    }
+    if (data.containsKey('scan_ask_before_upload')) {
+      context.handle(
+        _scanAskBeforeUploadMeta,
+        scanAskBeforeUpload.isAcceptableOrUnknown(
+          data['scan_ask_before_upload']!,
+          _scanAskBeforeUploadMeta,
+        ),
+      );
+    }
     if (data.containsKey('last_backup_date')) {
       context.handle(
         _lastBackupDateMeta,
@@ -4579,6 +4720,30 @@ class $UserSettingsTable extends UserSettings
         DriftSqlType.bool,
         data['${effectivePrefix}reduced_motion'],
       )!,
+      easyModeEnabled: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}easy_mode_enabled'],
+      )!,
+      easyHelperName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}easy_helper_name'],
+      ),
+      easyHelperPhone: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}easy_helper_phone'],
+      ),
+      easyNotifyHelperOnMissed: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}easy_notify_helper_on_missed'],
+      )!,
+      easyAutoReadAloud: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}easy_auto_read_aloud'],
+      )!,
+      scanAskBeforeUpload: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}scan_ask_before_upload'],
+      )!,
       lastBackupDate: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}last_backup_date'],
@@ -4639,6 +4804,18 @@ class UserSetting extends DataClass implements Insertable<UserSetting> {
   final bool simpleMode;
   final bool soundEnabled;
   final bool reducedMotion;
+
+  /// Spec 3.27 (Phase 5B): Easy mode for older adults.
+  /// Helper PIN hash & salt stay strictly in FlutterSecureStorage, never DB.
+  final bool easyModeEnabled;
+  final String? easyHelperName;
+  final String? easyHelperPhone;
+  final bool easyNotifyHelperOnMissed;
+  final bool easyAutoReadAloud;
+
+  /// Spec 3.28 (Phase 9): consent switch "Ask me every time" before sending a
+  /// cropped handwritten photo for AI reading (default ON).
+  final bool scanAskBeforeUpload;
   final DateTime? lastBackupDate;
   final DateTime? backupNudgeDismissedAt;
   const UserSetting({
@@ -4671,6 +4848,12 @@ class UserSetting extends DataClass implements Insertable<UserSetting> {
     required this.simpleMode,
     required this.soundEnabled,
     required this.reducedMotion,
+    required this.easyModeEnabled,
+    this.easyHelperName,
+    this.easyHelperPhone,
+    required this.easyNotifyHelperOnMissed,
+    required this.easyAutoReadAloud,
+    required this.scanAskBeforeUpload,
     this.lastBackupDate,
     this.backupNudgeDismissedAt,
   });
@@ -4714,6 +4897,18 @@ class UserSetting extends DataClass implements Insertable<UserSetting> {
     map['simple_mode'] = Variable<bool>(simpleMode);
     map['sound_enabled'] = Variable<bool>(soundEnabled);
     map['reduced_motion'] = Variable<bool>(reducedMotion);
+    map['easy_mode_enabled'] = Variable<bool>(easyModeEnabled);
+    if (!nullToAbsent || easyHelperName != null) {
+      map['easy_helper_name'] = Variable<String>(easyHelperName);
+    }
+    if (!nullToAbsent || easyHelperPhone != null) {
+      map['easy_helper_phone'] = Variable<String>(easyHelperPhone);
+    }
+    map['easy_notify_helper_on_missed'] = Variable<bool>(
+      easyNotifyHelperOnMissed,
+    );
+    map['easy_auto_read_aloud'] = Variable<bool>(easyAutoReadAloud);
+    map['scan_ask_before_upload'] = Variable<bool>(scanAskBeforeUpload);
     if (!nullToAbsent || lastBackupDate != null) {
       map['last_backup_date'] = Variable<DateTime>(lastBackupDate);
     }
@@ -4764,6 +4959,16 @@ class UserSetting extends DataClass implements Insertable<UserSetting> {
       simpleMode: Value(simpleMode),
       soundEnabled: Value(soundEnabled),
       reducedMotion: Value(reducedMotion),
+      easyModeEnabled: Value(easyModeEnabled),
+      easyHelperName: easyHelperName == null && nullToAbsent
+          ? const Value.absent()
+          : Value(easyHelperName),
+      easyHelperPhone: easyHelperPhone == null && nullToAbsent
+          ? const Value.absent()
+          : Value(easyHelperPhone),
+      easyNotifyHelperOnMissed: Value(easyNotifyHelperOnMissed),
+      easyAutoReadAloud: Value(easyAutoReadAloud),
+      scanAskBeforeUpload: Value(scanAskBeforeUpload),
       lastBackupDate: lastBackupDate == null && nullToAbsent
           ? const Value.absent()
           : Value(lastBackupDate),
@@ -4826,6 +5031,16 @@ class UserSetting extends DataClass implements Insertable<UserSetting> {
       simpleMode: serializer.fromJson<bool>(json['simpleMode']),
       soundEnabled: serializer.fromJson<bool>(json['soundEnabled']),
       reducedMotion: serializer.fromJson<bool>(json['reducedMotion']),
+      easyModeEnabled: serializer.fromJson<bool>(json['easyModeEnabled']),
+      easyHelperName: serializer.fromJson<String?>(json['easyHelperName']),
+      easyHelperPhone: serializer.fromJson<String?>(json['easyHelperPhone']),
+      easyNotifyHelperOnMissed: serializer.fromJson<bool>(
+        json['easyNotifyHelperOnMissed'],
+      ),
+      easyAutoReadAloud: serializer.fromJson<bool>(json['easyAutoReadAloud']),
+      scanAskBeforeUpload: serializer.fromJson<bool>(
+        json['scanAskBeforeUpload'],
+      ),
       lastBackupDate: serializer.fromJson<DateTime?>(json['lastBackupDate']),
       backupNudgeDismissedAt: serializer.fromJson<DateTime?>(
         json['backupNudgeDismissedAt'],
@@ -4865,6 +5080,14 @@ class UserSetting extends DataClass implements Insertable<UserSetting> {
       'simpleMode': serializer.toJson<bool>(simpleMode),
       'soundEnabled': serializer.toJson<bool>(soundEnabled),
       'reducedMotion': serializer.toJson<bool>(reducedMotion),
+      'easyModeEnabled': serializer.toJson<bool>(easyModeEnabled),
+      'easyHelperName': serializer.toJson<String?>(easyHelperName),
+      'easyHelperPhone': serializer.toJson<String?>(easyHelperPhone),
+      'easyNotifyHelperOnMissed': serializer.toJson<bool>(
+        easyNotifyHelperOnMissed,
+      ),
+      'easyAutoReadAloud': serializer.toJson<bool>(easyAutoReadAloud),
+      'scanAskBeforeUpload': serializer.toJson<bool>(scanAskBeforeUpload),
       'lastBackupDate': serializer.toJson<DateTime?>(lastBackupDate),
       'backupNudgeDismissedAt': serializer.toJson<DateTime?>(
         backupNudgeDismissedAt,
@@ -4902,6 +5125,12 @@ class UserSetting extends DataClass implements Insertable<UserSetting> {
     bool? simpleMode,
     bool? soundEnabled,
     bool? reducedMotion,
+    bool? easyModeEnabled,
+    Value<String?> easyHelperName = const Value.absent(),
+    Value<String?> easyHelperPhone = const Value.absent(),
+    bool? easyNotifyHelperOnMissed,
+    bool? easyAutoReadAloud,
+    bool? scanAskBeforeUpload,
     Value<DateTime?> lastBackupDate = const Value.absent(),
     Value<DateTime?> backupNudgeDismissedAt = const Value.absent(),
   }) => UserSetting(
@@ -4942,6 +5171,17 @@ class UserSetting extends DataClass implements Insertable<UserSetting> {
     simpleMode: simpleMode ?? this.simpleMode,
     soundEnabled: soundEnabled ?? this.soundEnabled,
     reducedMotion: reducedMotion ?? this.reducedMotion,
+    easyModeEnabled: easyModeEnabled ?? this.easyModeEnabled,
+    easyHelperName: easyHelperName.present
+        ? easyHelperName.value
+        : this.easyHelperName,
+    easyHelperPhone: easyHelperPhone.present
+        ? easyHelperPhone.value
+        : this.easyHelperPhone,
+    easyNotifyHelperOnMissed:
+        easyNotifyHelperOnMissed ?? this.easyNotifyHelperOnMissed,
+    easyAutoReadAloud: easyAutoReadAloud ?? this.easyAutoReadAloud,
+    scanAskBeforeUpload: scanAskBeforeUpload ?? this.scanAskBeforeUpload,
     lastBackupDate: lastBackupDate.present
         ? lastBackupDate.value
         : this.lastBackupDate,
@@ -5032,6 +5272,24 @@ class UserSetting extends DataClass implements Insertable<UserSetting> {
       reducedMotion: data.reducedMotion.present
           ? data.reducedMotion.value
           : this.reducedMotion,
+      easyModeEnabled: data.easyModeEnabled.present
+          ? data.easyModeEnabled.value
+          : this.easyModeEnabled,
+      easyHelperName: data.easyHelperName.present
+          ? data.easyHelperName.value
+          : this.easyHelperName,
+      easyHelperPhone: data.easyHelperPhone.present
+          ? data.easyHelperPhone.value
+          : this.easyHelperPhone,
+      easyNotifyHelperOnMissed: data.easyNotifyHelperOnMissed.present
+          ? data.easyNotifyHelperOnMissed.value
+          : this.easyNotifyHelperOnMissed,
+      easyAutoReadAloud: data.easyAutoReadAloud.present
+          ? data.easyAutoReadAloud.value
+          : this.easyAutoReadAloud,
+      scanAskBeforeUpload: data.scanAskBeforeUpload.present
+          ? data.scanAskBeforeUpload.value
+          : this.scanAskBeforeUpload,
       lastBackupDate: data.lastBackupDate.present
           ? data.lastBackupDate.value
           : this.lastBackupDate,
@@ -5073,6 +5331,12 @@ class UserSetting extends DataClass implements Insertable<UserSetting> {
           ..write('simpleMode: $simpleMode, ')
           ..write('soundEnabled: $soundEnabled, ')
           ..write('reducedMotion: $reducedMotion, ')
+          ..write('easyModeEnabled: $easyModeEnabled, ')
+          ..write('easyHelperName: $easyHelperName, ')
+          ..write('easyHelperPhone: $easyHelperPhone, ')
+          ..write('easyNotifyHelperOnMissed: $easyNotifyHelperOnMissed, ')
+          ..write('easyAutoReadAloud: $easyAutoReadAloud, ')
+          ..write('scanAskBeforeUpload: $scanAskBeforeUpload, ')
           ..write('lastBackupDate: $lastBackupDate, ')
           ..write('backupNudgeDismissedAt: $backupNudgeDismissedAt')
           ..write(')'))
@@ -5110,6 +5374,12 @@ class UserSetting extends DataClass implements Insertable<UserSetting> {
     simpleMode,
     soundEnabled,
     reducedMotion,
+    easyModeEnabled,
+    easyHelperName,
+    easyHelperPhone,
+    easyNotifyHelperOnMissed,
+    easyAutoReadAloud,
+    scanAskBeforeUpload,
     lastBackupDate,
     backupNudgeDismissedAt,
   ]);
@@ -5146,6 +5416,12 @@ class UserSetting extends DataClass implements Insertable<UserSetting> {
           other.simpleMode == this.simpleMode &&
           other.soundEnabled == this.soundEnabled &&
           other.reducedMotion == this.reducedMotion &&
+          other.easyModeEnabled == this.easyModeEnabled &&
+          other.easyHelperName == this.easyHelperName &&
+          other.easyHelperPhone == this.easyHelperPhone &&
+          other.easyNotifyHelperOnMissed == this.easyNotifyHelperOnMissed &&
+          other.easyAutoReadAloud == this.easyAutoReadAloud &&
+          other.scanAskBeforeUpload == this.scanAskBeforeUpload &&
           other.lastBackupDate == this.lastBackupDate &&
           other.backupNudgeDismissedAt == this.backupNudgeDismissedAt);
 }
@@ -5180,6 +5456,12 @@ class UserSettingsCompanion extends UpdateCompanion<UserSetting> {
   final Value<bool> simpleMode;
   final Value<bool> soundEnabled;
   final Value<bool> reducedMotion;
+  final Value<bool> easyModeEnabled;
+  final Value<String?> easyHelperName;
+  final Value<String?> easyHelperPhone;
+  final Value<bool> easyNotifyHelperOnMissed;
+  final Value<bool> easyAutoReadAloud;
+  final Value<bool> scanAskBeforeUpload;
   final Value<DateTime?> lastBackupDate;
   final Value<DateTime?> backupNudgeDismissedAt;
   const UserSettingsCompanion({
@@ -5212,6 +5494,12 @@ class UserSettingsCompanion extends UpdateCompanion<UserSetting> {
     this.simpleMode = const Value.absent(),
     this.soundEnabled = const Value.absent(),
     this.reducedMotion = const Value.absent(),
+    this.easyModeEnabled = const Value.absent(),
+    this.easyHelperName = const Value.absent(),
+    this.easyHelperPhone = const Value.absent(),
+    this.easyNotifyHelperOnMissed = const Value.absent(),
+    this.easyAutoReadAloud = const Value.absent(),
+    this.scanAskBeforeUpload = const Value.absent(),
     this.lastBackupDate = const Value.absent(),
     this.backupNudgeDismissedAt = const Value.absent(),
   });
@@ -5245,6 +5533,12 @@ class UserSettingsCompanion extends UpdateCompanion<UserSetting> {
     this.simpleMode = const Value.absent(),
     this.soundEnabled = const Value.absent(),
     this.reducedMotion = const Value.absent(),
+    this.easyModeEnabled = const Value.absent(),
+    this.easyHelperName = const Value.absent(),
+    this.easyHelperPhone = const Value.absent(),
+    this.easyNotifyHelperOnMissed = const Value.absent(),
+    this.easyAutoReadAloud = const Value.absent(),
+    this.scanAskBeforeUpload = const Value.absent(),
     this.lastBackupDate = const Value.absent(),
     this.backupNudgeDismissedAt = const Value.absent(),
   });
@@ -5278,6 +5572,12 @@ class UserSettingsCompanion extends UpdateCompanion<UserSetting> {
     Expression<bool>? simpleMode,
     Expression<bool>? soundEnabled,
     Expression<bool>? reducedMotion,
+    Expression<bool>? easyModeEnabled,
+    Expression<String>? easyHelperName,
+    Expression<String>? easyHelperPhone,
+    Expression<bool>? easyNotifyHelperOnMissed,
+    Expression<bool>? easyAutoReadAloud,
+    Expression<bool>? scanAskBeforeUpload,
     Expression<DateTime>? lastBackupDate,
     Expression<DateTime>? backupNudgeDismissedAt,
   }) {
@@ -5321,6 +5621,14 @@ class UserSettingsCompanion extends UpdateCompanion<UserSetting> {
       if (simpleMode != null) 'simple_mode': simpleMode,
       if (soundEnabled != null) 'sound_enabled': soundEnabled,
       if (reducedMotion != null) 'reduced_motion': reducedMotion,
+      if (easyModeEnabled != null) 'easy_mode_enabled': easyModeEnabled,
+      if (easyHelperName != null) 'easy_helper_name': easyHelperName,
+      if (easyHelperPhone != null) 'easy_helper_phone': easyHelperPhone,
+      if (easyNotifyHelperOnMissed != null)
+        'easy_notify_helper_on_missed': easyNotifyHelperOnMissed,
+      if (easyAutoReadAloud != null) 'easy_auto_read_aloud': easyAutoReadAloud,
+      if (scanAskBeforeUpload != null)
+        'scan_ask_before_upload': scanAskBeforeUpload,
       if (lastBackupDate != null) 'last_backup_date': lastBackupDate,
       if (backupNudgeDismissedAt != null)
         'backup_nudge_dismissed_at': backupNudgeDismissedAt,
@@ -5357,6 +5665,12 @@ class UserSettingsCompanion extends UpdateCompanion<UserSetting> {
     Value<bool>? simpleMode,
     Value<bool>? soundEnabled,
     Value<bool>? reducedMotion,
+    Value<bool>? easyModeEnabled,
+    Value<String?>? easyHelperName,
+    Value<String?>? easyHelperPhone,
+    Value<bool>? easyNotifyHelperOnMissed,
+    Value<bool>? easyAutoReadAloud,
+    Value<bool>? scanAskBeforeUpload,
     Value<DateTime?>? lastBackupDate,
     Value<DateTime?>? backupNudgeDismissedAt,
   }) {
@@ -5391,6 +5705,13 @@ class UserSettingsCompanion extends UpdateCompanion<UserSetting> {
       simpleMode: simpleMode ?? this.simpleMode,
       soundEnabled: soundEnabled ?? this.soundEnabled,
       reducedMotion: reducedMotion ?? this.reducedMotion,
+      easyModeEnabled: easyModeEnabled ?? this.easyModeEnabled,
+      easyHelperName: easyHelperName ?? this.easyHelperName,
+      easyHelperPhone: easyHelperPhone ?? this.easyHelperPhone,
+      easyNotifyHelperOnMissed:
+          easyNotifyHelperOnMissed ?? this.easyNotifyHelperOnMissed,
+      easyAutoReadAloud: easyAutoReadAloud ?? this.easyAutoReadAloud,
+      scanAskBeforeUpload: scanAskBeforeUpload ?? this.scanAskBeforeUpload,
       lastBackupDate: lastBackupDate ?? this.lastBackupDate,
       backupNudgeDismissedAt:
           backupNudgeDismissedAt ?? this.backupNudgeDismissedAt,
@@ -5495,6 +5816,26 @@ class UserSettingsCompanion extends UpdateCompanion<UserSetting> {
     if (reducedMotion.present) {
       map['reduced_motion'] = Variable<bool>(reducedMotion.value);
     }
+    if (easyModeEnabled.present) {
+      map['easy_mode_enabled'] = Variable<bool>(easyModeEnabled.value);
+    }
+    if (easyHelperName.present) {
+      map['easy_helper_name'] = Variable<String>(easyHelperName.value);
+    }
+    if (easyHelperPhone.present) {
+      map['easy_helper_phone'] = Variable<String>(easyHelperPhone.value);
+    }
+    if (easyNotifyHelperOnMissed.present) {
+      map['easy_notify_helper_on_missed'] = Variable<bool>(
+        easyNotifyHelperOnMissed.value,
+      );
+    }
+    if (easyAutoReadAloud.present) {
+      map['easy_auto_read_aloud'] = Variable<bool>(easyAutoReadAloud.value);
+    }
+    if (scanAskBeforeUpload.present) {
+      map['scan_ask_before_upload'] = Variable<bool>(scanAskBeforeUpload.value);
+    }
     if (lastBackupDate.present) {
       map['last_backup_date'] = Variable<DateTime>(lastBackupDate.value);
     }
@@ -5538,6 +5879,12 @@ class UserSettingsCompanion extends UpdateCompanion<UserSetting> {
           ..write('simpleMode: $simpleMode, ')
           ..write('soundEnabled: $soundEnabled, ')
           ..write('reducedMotion: $reducedMotion, ')
+          ..write('easyModeEnabled: $easyModeEnabled, ')
+          ..write('easyHelperName: $easyHelperName, ')
+          ..write('easyHelperPhone: $easyHelperPhone, ')
+          ..write('easyNotifyHelperOnMissed: $easyNotifyHelperOnMissed, ')
+          ..write('easyAutoReadAloud: $easyAutoReadAloud, ')
+          ..write('scanAskBeforeUpload: $scanAskBeforeUpload, ')
           ..write('lastBackupDate: $lastBackupDate, ')
           ..write('backupNudgeDismissedAt: $backupNudgeDismissedAt')
           ..write(')'))
@@ -8922,6 +9269,12 @@ typedef $$UserSettingsTableCreateCompanionBuilder =
       Value<bool> simpleMode,
       Value<bool> soundEnabled,
       Value<bool> reducedMotion,
+      Value<bool> easyModeEnabled,
+      Value<String?> easyHelperName,
+      Value<String?> easyHelperPhone,
+      Value<bool> easyNotifyHelperOnMissed,
+      Value<bool> easyAutoReadAloud,
+      Value<bool> scanAskBeforeUpload,
       Value<DateTime?> lastBackupDate,
       Value<DateTime?> backupNudgeDismissedAt,
     });
@@ -8956,6 +9309,12 @@ typedef $$UserSettingsTableUpdateCompanionBuilder =
       Value<bool> simpleMode,
       Value<bool> soundEnabled,
       Value<bool> reducedMotion,
+      Value<bool> easyModeEnabled,
+      Value<String?> easyHelperName,
+      Value<String?> easyHelperPhone,
+      Value<bool> easyNotifyHelperOnMissed,
+      Value<bool> easyAutoReadAloud,
+      Value<bool> scanAskBeforeUpload,
       Value<DateTime?> lastBackupDate,
       Value<DateTime?> backupNudgeDismissedAt,
     });
@@ -9111,6 +9470,36 @@ class $$UserSettingsTableFilterComposer
 
   ColumnFilters<bool> get reducedMotion => $composableBuilder(
     column: $table.reducedMotion,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get easyModeEnabled => $composableBuilder(
+    column: $table.easyModeEnabled,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get easyHelperName => $composableBuilder(
+    column: $table.easyHelperName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get easyHelperPhone => $composableBuilder(
+    column: $table.easyHelperPhone,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get easyNotifyHelperOnMissed => $composableBuilder(
+    column: $table.easyNotifyHelperOnMissed,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get easyAutoReadAloud => $composableBuilder(
+    column: $table.easyAutoReadAloud,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get scanAskBeforeUpload => $composableBuilder(
+    column: $table.scanAskBeforeUpload,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -9279,6 +9668,36 @@ class $$UserSettingsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<bool> get easyModeEnabled => $composableBuilder(
+    column: $table.easyModeEnabled,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get easyHelperName => $composableBuilder(
+    column: $table.easyHelperName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get easyHelperPhone => $composableBuilder(
+    column: $table.easyHelperPhone,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get easyNotifyHelperOnMissed => $composableBuilder(
+    column: $table.easyNotifyHelperOnMissed,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get easyAutoReadAloud => $composableBuilder(
+    column: $table.easyAutoReadAloud,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get scanAskBeforeUpload => $composableBuilder(
+    column: $table.scanAskBeforeUpload,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get lastBackupDate => $composableBuilder(
     column: $table.lastBackupDate,
     builder: (column) => ColumnOrderings(column),
@@ -9438,6 +9857,36 @@ class $$UserSettingsTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<bool> get easyModeEnabled => $composableBuilder(
+    column: $table.easyModeEnabled,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get easyHelperName => $composableBuilder(
+    column: $table.easyHelperName,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get easyHelperPhone => $composableBuilder(
+    column: $table.easyHelperPhone,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get easyNotifyHelperOnMissed => $composableBuilder(
+    column: $table.easyNotifyHelperOnMissed,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get easyAutoReadAloud => $composableBuilder(
+    column: $table.easyAutoReadAloud,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get scanAskBeforeUpload => $composableBuilder(
+    column: $table.scanAskBeforeUpload,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<DateTime> get lastBackupDate => $composableBuilder(
     column: $table.lastBackupDate,
     builder: (column) => column,
@@ -9509,6 +9958,12 @@ class $$UserSettingsTableTableManager
                 Value<bool> simpleMode = const Value.absent(),
                 Value<bool> soundEnabled = const Value.absent(),
                 Value<bool> reducedMotion = const Value.absent(),
+                Value<bool> easyModeEnabled = const Value.absent(),
+                Value<String?> easyHelperName = const Value.absent(),
+                Value<String?> easyHelperPhone = const Value.absent(),
+                Value<bool> easyNotifyHelperOnMissed = const Value.absent(),
+                Value<bool> easyAutoReadAloud = const Value.absent(),
+                Value<bool> scanAskBeforeUpload = const Value.absent(),
                 Value<DateTime?> lastBackupDate = const Value.absent(),
                 Value<DateTime?> backupNudgeDismissedAt = const Value.absent(),
               }) => UserSettingsCompanion(
@@ -9541,6 +9996,12 @@ class $$UserSettingsTableTableManager
                 simpleMode: simpleMode,
                 soundEnabled: soundEnabled,
                 reducedMotion: reducedMotion,
+                easyModeEnabled: easyModeEnabled,
+                easyHelperName: easyHelperName,
+                easyHelperPhone: easyHelperPhone,
+                easyNotifyHelperOnMissed: easyNotifyHelperOnMissed,
+                easyAutoReadAloud: easyAutoReadAloud,
+                scanAskBeforeUpload: scanAskBeforeUpload,
                 lastBackupDate: lastBackupDate,
                 backupNudgeDismissedAt: backupNudgeDismissedAt,
               ),
@@ -9575,6 +10036,12 @@ class $$UserSettingsTableTableManager
                 Value<bool> simpleMode = const Value.absent(),
                 Value<bool> soundEnabled = const Value.absent(),
                 Value<bool> reducedMotion = const Value.absent(),
+                Value<bool> easyModeEnabled = const Value.absent(),
+                Value<String?> easyHelperName = const Value.absent(),
+                Value<String?> easyHelperPhone = const Value.absent(),
+                Value<bool> easyNotifyHelperOnMissed = const Value.absent(),
+                Value<bool> easyAutoReadAloud = const Value.absent(),
+                Value<bool> scanAskBeforeUpload = const Value.absent(),
                 Value<DateTime?> lastBackupDate = const Value.absent(),
                 Value<DateTime?> backupNudgeDismissedAt = const Value.absent(),
               }) => UserSettingsCompanion.insert(
@@ -9607,6 +10074,12 @@ class $$UserSettingsTableTableManager
                 simpleMode: simpleMode,
                 soundEnabled: soundEnabled,
                 reducedMotion: reducedMotion,
+                easyModeEnabled: easyModeEnabled,
+                easyHelperName: easyHelperName,
+                easyHelperPhone: easyHelperPhone,
+                easyNotifyHelperOnMissed: easyNotifyHelperOnMissed,
+                easyAutoReadAloud: easyAutoReadAloud,
+                scanAskBeforeUpload: scanAskBeforeUpload,
                 lastBackupDate: lastBackupDate,
                 backupNudgeDismissedAt: backupNudgeDismissedAt,
               ),

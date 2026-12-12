@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../features/easy_mode/data/helper_pin_service.dart';
 import '../database/app_database.dart';
 import '../security/database_key_manager.dart';
 
@@ -11,17 +12,23 @@ final dataManagementRepositoryProvider = Provider<DataManagementRepository>((
 ) {
   final db = ref.watch(databaseProvider);
   final keyManager = ref.watch(databaseKeyManagerProvider);
-  return DataManagementRepository(db, keyManager);
+  final pinService = ref.watch(helperPinServiceProvider);
+  return DataManagementRepository(db, keyManager, pinService: pinService);
 });
 
 /// Handles Master Rule 9:
 /// - "export my data" (JSON export; encrypted `.mrbackup` MRBK1 arrives in Phase 5)
 /// - "delete all my data" (complete purge of tables, files, and encryption keys)
 class DataManagementRepository {
-  DataManagementRepository(this._db, this._keyManager);
+  DataManagementRepository(
+    this._db,
+    this._keyManager, {
+    HelperPinService? pinService,
+  }) : _pinService = pinService;
 
   final AppDatabase _db;
   final DatabaseKeyManager _keyManager;
+  final HelperPinService? _pinService;
 
   /// Exports all database data as structured JSON.
   Future<String> exportAllDataAsJson() async {
@@ -160,6 +167,12 @@ class DataManagementRepository {
               'simpleMode': settings.simpleMode,
               'soundEnabled': settings.soundEnabled,
               'reducedMotion': settings.reducedMotion,
+              'easyModeEnabled': settings.easyModeEnabled,
+              'easyHelperName': settings.easyHelperName,
+              'easyHelperPhone': settings.easyHelperPhone,
+              'easyNotifyHelperOnMissed': settings.easyNotifyHelperOnMissed,
+              'easyAutoReadAloud': settings.easyAutoReadAloud,
+              'scanAskBeforeUpload': settings.scanAskBeforeUpload,
               'lastBackupDate': settings.lastBackupDate?.toIso8601String(),
               'backupNudgeDismissedAt': settings.backupNudgeDismissedAt
                   ?.toIso8601String(),
@@ -183,6 +196,7 @@ class DataManagementRepository {
     });
 
     await _keyManager.deleteKey();
+    await _pinService?.clearAll();
 
     if (dbFile != null && await dbFile.exists()) {
       await dbFile.delete();

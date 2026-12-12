@@ -58,10 +58,14 @@ class _RemindersScreenState extends ConsumerState<RemindersScreen>
   Future<void> _refreshStatus() async {
     final service = ref.read(notificationServiceProvider);
     final bool exact = await service.canScheduleExact();
+    final bool notifs = await service.areNotificationsEnabled();
     if (!mounted) {
       return;
     }
-    setState(() => _exactAllowed = exact);
+    setState(() {
+      _exactAllowed = exact;
+      _notificationsGranted = notifs;
+    });
   }
 
   Future<void> _requestNotifications() async {

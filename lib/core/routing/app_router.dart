@@ -3,19 +3,62 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../data/dev/dev_data_viewer_screen.dart';
+import '../../features/easy_mode/application/easy_mode_providers.dart';
+import '../../features/easy_mode/presentation/easy_helper_settings_screen.dart';
+import '../../features/easy_mode/presentation/easy_reminder_screen.dart';
+import '../../features/easy_mode/presentation/easy_setup_wizard_screen.dart';
 import '../../features/family/presentation/family_screen.dart';
 import '../../features/gallery/presentation/gallery_screen.dart';
 import '../../features/insights/presentation/insights_screen.dart';
 import '../../features/medicines/presentation/medicines_screen.dart';
 import '../../features/onboarding/presentation/onboarding_screen.dart';
+import '../../features/pharmacies/presentation/nearby_pharmacies_screen.dart';
 import '../../features/reminders/presentation/reminders_screen.dart';
 import '../../features/settings/presentation/settings_screen.dart';
 import '../../features/shell/presentation/app_shell.dart';
 import '../../features/today/presentation/today_screen.dart';
 
+class _RouterRefreshNotifier extends ChangeNotifier {
+  void refresh() => notifyListeners();
+}
+
 final appRouterProvider = Provider<GoRouter>((Ref ref) {
+  final _RouterRefreshNotifier refreshListenable = _RouterRefreshNotifier();
+  ref.onDispose(refreshListenable.dispose);
+  ref.listen<bool>(
+    easyModeEnabledProvider,
+    (_, _) => refreshListenable.refresh(),
+  );
+  ref.listen<bool>(
+    easyHelperUnlockProvider,
+    (_, _) => refreshListenable.refresh(),
+  );
+
   return GoRouter(
     initialLocation: '/today',
+    refreshListenable: refreshListenable,
+    redirect: (BuildContext context, GoRouterState state) {
+      final bool easy = ref.read(easyModeEnabledProvider);
+      final String path = state.uri.path;
+      if (!easy) {
+        if (path == '/easy-helper') {
+          return '/settings';
+        }
+        return null;
+      }
+
+      // Spec §3.27: In Easy mode, Medicines, Insights, Family, Scan, Settings
+      // and advanced pages must be completely unreachable. Helper settings /
+      // contact edit require PIN verification.
+      if (path == '/today' || path == '/easy-reminder') {
+        return null;
+      }
+      if ((path == '/easy-helper' || path == '/easy-setup') &&
+          ref.read(easyHelperUnlockProvider)) {
+        return null;
+      }
+      return '/today';
+    },
     routes: <RouteBase>[
       // The 5-slot bottom-nav shell (Scan is a button, not a branch).
       StatefulShellRoute.indexedStack(
@@ -90,10 +133,36 @@ final appRouterProvider = Provider<GoRouter>((Ref ref) {
             const RemindersScreen(),
       ),
       GoRoute(
+        path: '/pharmacies',
+        name: 'pharmacies',
+        builder: (BuildContext context, GoRouterState state) =>
+            const NearbyPharmaciesScreen(),
+      ),
+      GoRoute(
         path: '/gallery',
         name: 'gallery',
         builder: (BuildContext context, GoRouterState state) =>
             const GalleryScreen(),
+      ),
+      GoRoute(
+        path: '/easy-setup',
+        name: 'easy-setup',
+        builder: (BuildContext context, GoRouterState state) {
+          final bool editOnly = state.uri.queryParameters['edit'] == '1';
+          return EasyModeSetupScreen(editContactOnly: editOnly);
+        },
+      ),
+      GoRoute(
+        path: '/easy-helper',
+        name: 'easy-helper',
+        builder: (BuildContext context, GoRouterState state) =>
+            const EasyHelperSettingsScreen(),
+      ),
+      GoRoute(
+        path: '/easy-reminder',
+        name: 'easy-reminder',
+        builder: (BuildContext context, GoRouterState state) =>
+            const EasyReminderScreen(),
       ),
       GoRoute(
         path: '/dev-data',

@@ -9,7 +9,7 @@ void main() {
       () async {
         final db = AppDatabase.forTesting(NativeDatabase.memory());
 
-        expect(db.schemaVersion, 4);
+        expect(db.schemaVersion, 6);
 
         // Verify tables and initial seeds created by onCreate
         final persons = await db.select(db.persons).get();
@@ -31,6 +31,12 @@ void main() {
         expect(settings.first.dayStartMinutes, 240);
         expect(settings.first.themeMode, 'system');
         expect(settings.first.timeFormat, 'system');
+        expect(settings.first.easyModeEnabled, false);
+        expect(settings.first.easyHelperName, isNull);
+        expect(settings.first.easyHelperPhone, isNull);
+        expect(settings.first.easyNotifyHelperOnMissed, true);
+        expect(settings.first.easyAutoReadAloud, false);
+        expect(settings.first.scanAskBeforeUpload, true);
 
         await db.close();
       },

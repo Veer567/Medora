@@ -26,28 +26,38 @@ class _GoldenPharmacyService extends PharmacyFinderService {
     : super(
         locationGateway: _GoldenLocationGateway(),
         apiKeyOverride: 'golden-key',
+        mapsConfiguredOverride: true,
       );
 
   @override
-  Future<PharmacySearchResult> findNearbyPharmacies() async {
+  Future<PharmacySearchResult> findNearbyPharmacies({
+    int radiusMeters = PharmacyFinderService.initialRadiusMeters,
+    bool forceRefresh = false,
+  }) async {
     return const PharmacySearchSuccess(<NearbyPharmacy>[
       NearbyPharmacy(
         id: '1',
         name: 'Apollo Pharmacy',
         address: 'MG Road',
-        distanceLabel: '0.4 km',
+        distanceLabel: '~400 m',
+        distanceMeters: 400,
         hoursLabel: 'Open · closes 11 PM',
         isOpenNow: true,
         phoneNumber: '+9118605001066',
+        latitude: 19.078,
+        longitude: 72.879,
       ),
       NearbyPharmacy(
         id: '2',
         name: 'Shree Chemist',
         address: 'Station Road',
-        distanceLabel: '1.2 km',
+        distanceLabel: '~1.2 km',
+        distanceMeters: 1200,
         hoursLabel: 'Closed · opens 8 AM',
         isOpenNow: false,
         phoneNumber: '+919988776655',
+        latitude: 19.082,
+        longitude: 72.881,
       ),
     ]);
   }
@@ -85,6 +95,10 @@ const UserSetting _goldenSettings = UserSetting(
   refillAlertTime: '09:00',
   myPharmacyName: 'Sanjivani Medical',
   myPharmacyPhone: '+919820012345',
+  easyModeEnabled: false,
+  easyNotifyHelperOnMissed: true,
+  easyAutoReadAloud: false,
+  scanAskBeforeUpload: true,
 );
 
 void main() {

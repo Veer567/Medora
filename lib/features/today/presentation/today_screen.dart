@@ -28,7 +28,6 @@ import '../../family/data/family_models.dart';
 import '../../family/data/family_repository.dart';
 import '../../insights/presentation/widgets/day_detail_sheet.dart';
 import '../../people/presentation/people_sheets.dart';
-import '../../reminders/presentation/widgets/preview_reminder_banner.dart';
 import '../../settings/presentation/widgets/backup_restore_sheets.dart';
 import '../../scan/presentation/widgets/scan_sheet.dart';
 import '../../week/application/week_providers.dart';
@@ -276,40 +275,6 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
     }
   }
 
-  void _preview(
-    TodayView view, {
-    required TimeFormatPreference timeFormat,
-    required bool systemUses24Hour,
-  }) {
-    DoseVm? first;
-    for (final SlotVm s in view.slots) {
-      if (s.unresolved.isNotEmpty) {
-        first = s.unresolved.first;
-        break;
-      }
-    }
-    final String timeLabel = TimeFormatter.formatTime(
-      first?.dose.plannedAt ?? DateTime(2026, 1, 1, 13, 30),
-      preference: timeFormat,
-      systemUses24Hour: systemUses24Hour,
-    );
-    final bool rm = ref.read(reducedMotionProvider);
-    showPreviewReminder(
-      context,
-      pillColor: first != null
-          ? colorFromHex(first.medicine.colorHex)
-          : const Color(0xFF4F7CAC),
-      pillShape: first != null
-          ? PillShape.fromString(first.medicine.shape)
-          : PillShape.capsule,
-      title: first != null
-          ? '${first.medicine.name} ${first.medicine.strength}'.trim()
-          : 'Amlodipine 5 mg',
-      subtitle: 'Medora · now · Your $timeLabel pill',
-      reducedMotion: rm,
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
@@ -430,11 +395,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                   subtitle: subtitle,
                   simpleModeOn: simpleMode,
                   onSettings: () => context.push('/settings'),
-                  onPreview: () => _preview(
-                    view,
-                    timeFormat: timeFormat,
-                    systemUses24Hour: systemUses24Hour,
-                  ),
+                  onNearbyPharmacies: () => context.push('/pharmacies'),
                   onToggleSimple: () =>
                       ref.read(simpleModeProvider.notifier).toggle(),
                 ),
@@ -507,7 +468,15 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                     selectedSlot: _selectedSlot,
                     reducedMotion: reducedMotion,
                     timeFormat: timeFormat,
-                    onSelect: (int i) => setState(() => _selectedSlot = i),
+                    onSelect: (int i) {
+                      if (i != _selectedSlot &&
+                          !view.slots[_selectedSlot].isDone &&
+                          view.slots[_selectedSlot].unresolved.isNotEmpty &&
+                          ref.read(soundEnabledProvider)) {
+                        unawaited(ref.read(soundServiceProvider).playClack());
+                      }
+                      setState(() => _selectedSlot = i);
+                    },
                     onSlotBecameDone: _onSlotBecameDone,
                   ),
                   Padding(

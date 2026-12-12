@@ -6,11 +6,14 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:go_router/go_router.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../../core/audio/sound_service.dart';
 import '../../../core/constants/app_constants.dart';
+import '../../../l10n/app_localizations.dart';
 import '../../../core/formatting/time_formatter.dart';
 import '../../../core/l10n/locale_provider.dart';
 import '../../../core/platform/external_links.dart';
@@ -30,12 +33,50 @@ import '../../../data/repositories/slot_calculator.dart';
 import '../../../data/security/app_lock_service.dart';
 import '../../family/presentation/widgets/account_sheets.dart';
 import '../../people/presentation/people_sheets.dart';
+import '../../pharmacies/presentation/widgets/nearby_pharmacies_l10n.dart';
+import '../../pharmacies/presentation/widgets/pharmacy_sheet.dart';
 import '../../reminders/presentation/widgets/preview_reminder_banner.dart';
 import '../../reminders/presentation/widgets/timezone_change_sheet.dart';
 import '../../today/application/today_providers.dart';
 import 'widgets/backup_restore_sheets.dart';
 import 'widgets/legal_and_info_sheets.dart';
 import 'widgets/report_problem_sheet.dart';
+
+final batteryWarningDismissedProvider =
+    NotifierProvider<BatteryWarningDismissedNotifier, bool>(
+      BatteryWarningDismissedNotifier.new,
+    );
+
+class BatteryWarningDismissedNotifier extends Notifier<bool> {
+  static const String _storageKey = 'medora_battery_warning_dismissed_v1';
+  static const FlutterSecureStorage _storage = FlutterSecureStorage();
+  bool _loaded = false;
+
+  @override
+  bool build() {
+    if (!_loaded) {
+      _loaded = true;
+      unawaited(_restore());
+    }
+    return false;
+  }
+
+  Future<void> _restore() async {
+    try {
+      final String? saved = await _storage.read(key: _storageKey);
+      if (saved == '1' && !state) {
+        state = true;
+      }
+    } catch (_) {}
+  }
+
+  Future<void> dismiss() async {
+    state = true;
+    try {
+      await _storage.write(key: _storageKey, value: '1');
+    } catch (_) {}
+  }
+}
 
 class ReminderHealthStatus {
   const ReminderHealthStatus({
@@ -86,6 +127,7 @@ final reminderHealthCheckerProvider = Provider<ReminderHealthChecker>((
 
 enum _SettingsPage {
   home,
+  easy,
   people,
   reminders,
   refills,
@@ -112,7 +154,8 @@ class SettingsScreen extends ConsumerStatefulWidget {
   ConsumerState<SettingsScreen> createState() => _SettingsScreenState();
 }
 
-class _SettingsScreenState extends ConsumerState<SettingsScreen> {
+class _SettingsScreenState extends ConsumerState<SettingsScreen>
+    with WidgetsBindingObserver {
   final TextEditingController _nameCtrl = TextEditingController();
   bool _nameSynced = false;
   bool _notifAllowed = true;
@@ -129,13 +172,24 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _loadStatus();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _nameCtrl.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Re-check notifications, exact alarms, and battery settings when returning
+    // from Android/iOS system settings so resolved warnings disappear at once.
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_loadStatus());
+    }
   }
 
   Future<void> _loadStatus() async {
@@ -155,12 +209,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     try {
       final PackageInfo pkg = await PackageInfo.fromPlatform();
       if (mounted && pkg.version.isNotEmpty) {
+        final String versionStr = pkg.version;
         setState(() {
-          _versionLabel = 'Medora ${pkg.version} (${pkg.buildNumber})';
-          _shortVersionLabel = 'Version ${pkg.version}';
+          _versionLabel = 'Medora $versionStr (${pkg.buildNumber})';
+          _shortVersionLabel = versionStr;
         });
       }
-    } catch (_) {}
+    } catch (_) {
+      _shortVersionLabel = '2.0.0';
+    }
   }
 
   Future<void> _reconcileQuietly() async {
@@ -189,24 +246,27 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     }
   }
 
-  String _pageTitle(_SettingsPage page) {
+  String _pageTitle(BuildContext context, _SettingsPage page) {
+    final AppLocalizations l10n = pharmacyL10n(context);
     switch (page) {
       case _SettingsPage.home:
-        return 'Settings';
+        return l10n.settingsTitle;
+      case _SettingsPage.easy:
+        return l10n.easyModeTitle;
       case _SettingsPage.people:
-        return 'People';
+        return l10n.settingsPeople;
       case _SettingsPage.reminders:
-        return 'Reminders';
+        return l10n.settingsReminders;
       case _SettingsPage.refills:
-        return 'Refills and pharmacy';
+        return l10n.settingsRefills;
       case _SettingsPage.privacy:
-        return 'Privacy and security';
+        return l10n.settingsPrivacy;
       case _SettingsPage.backup:
-        return 'Backup and data';
+        return l10n.settingsBackup;
       case _SettingsPage.appearance:
-        return 'Appearance';
+        return l10n.settingsAppearance;
       case _SettingsPage.help:
-        return 'Help and about';
+        return l10n.settingsHelp;
     }
   }
 
@@ -270,6 +330,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         now: now,
         sys24: sys24,
       ),
+      _SettingsPage.easy => _buildEasyPage(context, tokens, settings),
       _SettingsPage.people => _buildPeoplePage(context, tokens, persons),
       _SettingsPage.reminders => _buildRemindersPage(
         context,
@@ -353,7 +414,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       children: <Widget>[
                         Semantics(
                           button: true,
-                          label: 'Back',
+                          label: pharmacyL10n(context).actionBack,
                           child: InkWell(
                             onTap: () => _handleBack(context),
                             borderRadius: BorderRadius.circular(
@@ -382,7 +443,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         const SizedBox(width: 12),
                         Expanded(
                           child: Text(
-                            _pageTitle(_page),
+                            _pageTitle(context, _page),
                             style: AppTypography.serifHeader(
                               tokens,
                             ).copyWith(fontSize: 22),
@@ -422,8 +483,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     required DateTime now,
     required bool sys24,
   }) {
+    final AppLocalizations l10n = pharmacyL10n(context);
     final String peopleSummary = persons.isEmpty
-        ? 'Me'
+        ? l10n.personMe
         : persons.map((Person p) => p.name).join(', ');
     final String remindersSummary = slotTimes
         .map(
@@ -431,16 +493,30 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               _fmtHm(hm, now: now, timeFormat: timeFormat, sys24: sys24),
         )
         .join(' · ');
-    final String refillsSummary = _refillsSummary(refillEnabled, warnDays);
+    final String refillsSummary = _refillsSummary(
+      l10n,
+      refillEnabled,
+      warnDays,
+    );
     final String privacySummary =
-        '${hideNames ? 'Names hidden on lock screen' : 'Names shown on lock screen'}'
-        '${appLock ? ' · App lock on' : ''}';
-    final String backupSummary =
-        'Last backup: ${settings?.lastBackupDate != null ? TimeFormatter.formatLongDate(settings!.lastBackupDate!) : 'never'}';
-    final String appearanceSummary =
-        '${_themeLabel(themeMode)} theme · ${_timeFormatLabel(timeFormat)} time';
+        '${hideNames ? l10n.namesHiddenLock : l10n.namesShownLock}'
+        '${appLock ? ' · ${l10n.appLockOnSummary}' : ''}';
+    final String backupSummary = l10n.lastBackupSummary(
+      settings?.lastBackupDate != null
+          ? TimeFormatter.formatLongDate(settings!.lastBackupDate!)
+          : l10n.neverLabel,
+    );
+    final String appearanceSummary = l10n.appearanceSummaryText(
+      _themeLabel(l10n, themeMode),
+      _timeFormatLabel(l10n, timeFormat),
+    );
+    final bool batteryDismissed = ref.watch(batteryWarningDismissedProvider);
+    final bool showBatteryWarning = !_batteryUnrestricted && !batteryDismissed;
     final bool needsReminderFix =
-        !_notifAllowed || !_exactAllowed || !_batteryUnrestricted;
+        !_notifAllowed || !_exactAllowed || showBatteryWarning;
+    final String cleanShortVersion = _shortVersionLabel.startsWith('Version ')
+        ? _shortVersionLabel.substring('Version '.length)
+        : _shortVersionLabel;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -451,7 +527,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           children: <Widget>[
             const SettingsAccountSection(),
             const SizedBox(height: 14),
-            Text('Your name', style: AppTypography.small(tokens)),
+            Text(l10n.settingsYourName, style: AppTypography.small(tokens)),
             const SizedBox(height: 6),
             TextField(
               controller: _nameCtrl,
@@ -459,7 +535,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               textCapitalization: TextCapitalization.words,
               style: AppTypography.body(tokens),
               decoration: InputDecoration(
-                hintText: 'Your name',
+                hintText: l10n.settingsYourName,
                 counterText: '',
                 filled: true,
                 fillColor: tokens.bg,
@@ -490,63 +566,73 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           _alertCard(
             context,
             tokens: tokens,
+            l10n: l10n,
             notifAllowed: _notifAllowed,
             exactAllowed: _exactAllowed,
             batteryUnrestricted: _batteryUnrestricted,
           ),
         ],
 
-        // 3. Short home list (7 summary rows)
+        // 3. Short home list (Easy mode + 7 summary rows)
         const SizedBox(height: 14),
         _card(
           context,
           children: <Widget>[
             _navRow(
               context,
-              title: 'People',
+              title: l10n.easyModeTitle,
+              subtitle: (settings?.easyModeEnabled ?? false)
+                  ? l10n.easyModeOnLabel
+                  : l10n.easyModeOffLabel,
+              onTap: () => _openSubPage(_SettingsPage.easy),
+            ),
+            Divider(height: 1, color: tokens.line),
+            _navRow(
+              context,
+              title: l10n.settingsPeople,
               subtitle: peopleSummary,
               onTap: () => _openSubPage(_SettingsPage.people),
             ),
             Divider(height: 1, color: tokens.line),
             _navRow(
               context,
-              title: 'Reminders',
+              title: l10n.settingsReminders,
               subtitle: remindersSummary,
               onTap: () => _openSubPage(_SettingsPage.reminders),
             ),
             Divider(height: 1, color: tokens.line),
             _navRow(
               context,
-              title: 'Refills and pharmacy',
+              title: l10n.settingsRefills,
               subtitle: refillsSummary,
               onTap: () => _openSubPage(_SettingsPage.refills),
             ),
             Divider(height: 1, color: tokens.line),
             _navRow(
               context,
-              title: 'Privacy and security',
+              title: l10n.settingsPrivacy,
               subtitle: privacySummary,
               onTap: () => _openSubPage(_SettingsPage.privacy),
             ),
             Divider(height: 1, color: tokens.line),
             _navRow(
               context,
-              title: 'Backup and data',
+              title: l10n.settingsBackup,
               subtitle: backupSummary,
               onTap: () => _openSubPage(_SettingsPage.backup),
             ),
             Divider(height: 1, color: tokens.line),
             _navRow(
               context,
-              title: 'Appearance',
+              title: l10n.settingsAppearance,
               subtitle: appearanceSummary,
               onTap: () => _openSubPage(_SettingsPage.appearance),
             ),
             Divider(height: 1, color: tokens.line),
             _navRow(
               context,
-              title: 'Help and about',
-              subtitle: _shortVersionLabel,
+              title: l10n.settingsHelp,
+              subtitle: l10n.versionShort(cleanShortVersion),
               onTap: () => _openSubPage(_SettingsPage.help),
             ),
           ],
@@ -558,15 +644,18 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   Widget _alertCard(
     BuildContext context, {
     required MediRemThemeTokens tokens,
+    required AppLocalizations l10n,
     required bool notifAllowed,
     required bool exactAllowed,
     required bool batteryUnrestricted,
   }) {
+    final bool onlyBatteryIssue =
+        notifAllowed && exactAllowed && !batteryUnrestricted;
     final String reason = !notifAllowed
-        ? 'Notifications are turned off for Medora.'
+        ? l10n.alertNotifsOff
         : !exactAllowed
-        ? '"Alarms & reminders" is turned off for Medora.'
-        : 'Battery saving may delay reminders on this phone.';
+        ? l10n.alertExactOff
+        : l10n.alertBatterySaving;
     return Material(
       color: tokens.card,
       shape: RoundedRectangleBorder(
@@ -585,7 +674,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'Reminders may be late',
+                    l10n.remindersMayBeLate,
                     style: AppTypography.bodyBold(tokens),
                   ),
                 ),
@@ -594,35 +683,76 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             const SizedBox(height: 6),
             Text(reason, style: AppTypography.small(tokens)),
             const SizedBox(height: 12),
-            AppButton(
-              text: 'Fix',
-              isFullWidth: true,
-              onPressed: () async {
-                if (!notifAllowed) {
-                  await AppSettings.openAppSettings(
-                    type: AppSettingsType.notification,
-                  );
-                } else if (!exactAllowed) {
-                  try {
-                    await ref
-                        .read(notificationServiceProvider)
-                        .requestExactAlarmsPermission();
-                  } catch (_) {
-                    await AppSettings.openAppSettings(
-                      type: AppSettingsType.notification,
-                    );
-                  }
-                } else {
-                  if (context.mounted) {
-                    await showBatteryReliabilitySheet(context);
-                  }
-                }
-                await _loadStatus();
-              },
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: AppButton(
+                    text: l10n.actionFix,
+                    isFullWidth: true,
+                    onPressed: () async {
+                      if (!notifAllowed) {
+                        await AppSettings.openAppSettings(
+                          type: AppSettingsType.notification,
+                        );
+                      } else if (!exactAllowed) {
+                        try {
+                          await ref
+                              .read(notificationServiceProvider)
+                              .requestExactAlarmsPermission();
+                        } catch (_) {
+                          await AppSettings.openAppSettings(
+                            type: AppSettingsType.notification,
+                          );
+                        }
+                      } else {
+                        if (context.mounted) {
+                          await showBatteryReliabilitySheet(context);
+                        }
+                      }
+                      await _loadStatus();
+                    },
+                  ),
+                ),
+                if (onlyBatteryIssue) ...<Widget>[
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: AppButton(
+                      text: l10n.actionDismiss,
+                      variant: AppButtonVariant.soft,
+                      isFullWidth: true,
+                      onPressed: () => ref
+                          .read(batteryWarningDismissedProvider.notifier)
+                          .dismiss(),
+                    ),
+                  ),
+                ],
+              ],
             ),
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildEasyPage(
+    BuildContext context,
+    MediRemThemeTokens tokens,
+    UserSetting? settings,
+  ) {
+    final AppLocalizations l10n = pharmacyL10n(context);
+    return _card(
+      context,
+      children: <Widget>[
+        Text(l10n.easyModeIntroTitle, style: AppTypography.bodyBold(tokens)),
+        const SizedBox(height: 6),
+        Text(l10n.easyModeIntroBody, style: AppTypography.small(tokens)),
+        const SizedBox(height: 14),
+        AppButton(
+          text: l10n.easyModeSetupButton,
+          isFullWidth: true,
+          onPressed: () => context.push('/easy-setup'),
+        ),
+      ],
     );
   }
 
@@ -631,6 +761,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     MediRemThemeTokens tokens,
     List<Person> persons,
   ) {
+    final AppLocalizations l10n = pharmacyL10n(context);
     return _card(
       context,
       children: <Widget>[
@@ -641,7 +772,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         if (persons.length < PersonRepository.maxPersons) ...<Widget>[
           const SizedBox(height: 8),
           AppButton(
-            text: '+ Add a person',
+            text: l10n.addPersonButton,
             variant: AppButtonVariant.soft,
             isFullWidth: true,
             onPressed: () => showAddOrRenamePersonSheet(context, ref),
@@ -666,6 +797,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     required DateTime now,
     required bool sys24,
   }) {
+    final AppLocalizations l10n = pharmacyL10n(context);
+    final List<String> slotLabels = <String>[
+      l10n.slotMorning,
+      l10n.slotAfternoon,
+      l10n.slotEvening,
+      l10n.slotNight,
+    ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
@@ -675,7 +813,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             Padding(
               padding: const EdgeInsets.only(bottom: 6),
               child: Text(
-                'Slot times quick-start new medicines. Changing them does not move existing medicines.',
+                l10n.slotTimesHelp,
                 style: AppTypography.small(tokens),
               ),
             ),
@@ -683,12 +821,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               if (i > 0) Divider(height: 1, color: tokens.line),
               _stepperRow(
                 context,
-                title: const <String>[
-                  'Morning',
-                  'Afternoon',
-                  'Evening',
-                  'Night',
-                ][i],
+                title: slotLabels[i],
                 valueText: _fmtHm(
                   slotTimes[i],
                   now: now,
@@ -720,21 +853,21 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             children: <Widget>[
               _navRow(
                 context,
-                title: 'Advanced',
-                subtitle: 'Repeat reminders, sound, day start, time zone',
+                title: l10n.advancedTitle,
+                subtitle: l10n.advancedSubtitle,
                 onTap: () => setState(() => _advancedExpanded = true),
               ),
             ],
           ),
         ] else ...<Widget>[
-          _sectionLabel(context, 'Advanced'),
+          _sectionLabel(context, l10n.advancedTitle),
           _card(
             context,
             children: <Widget>[
               _stepperRow(
                 context,
-                title: 'Count as missed after',
-                valueText: '$grace min',
+                title: l10n.countMissedAfter,
+                valueText: l10n.minutesShort(grace),
                 onMinus: grace > 15
                     ? () => ref
                           .read(settingsRepositoryProvider)
@@ -749,8 +882,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               Divider(height: 1, color: tokens.line),
               _stepperRow(
                 context,
-                title: 'Your day starts at',
-                subtitle: 'Doses after midnight count for the day before',
+                title: l10n.dayStartsAt,
+                subtitle: l10n.dayStartsSubtitle,
                 valueText: _fmtMinutes(
                   dayStartMinutes,
                   now: now,
@@ -777,9 +910,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               Divider(height: 1, color: tokens.line),
               _stepperRow(
                 context,
-                title: 'Remind me again',
-                subtitle: 'If you don\'t answer. Stops as soon as you do.',
-                valueText: repeatCount == 0 ? 'Off' : '$repeatCount×',
+                title: l10n.remindAgainTitle,
+                subtitle: l10n.remindAgainSubtitle,
+                valueText: repeatCount == 0 ? l10n.offLabel : '$repeatCount×',
                 onMinus: repeatCount > 0
                     ? () async {
                         await ref
@@ -801,8 +934,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 Divider(height: 1, color: tokens.line),
                 _stepperRow(
                   context,
-                  title: 'Wait between reminders',
-                  valueText: '$repeatInterval min',
+                  title: l10n.waitBetweenReminders,
+                  valueText: l10n.minutesShort(repeatInterval),
                   onMinus: repeatInterval > 5
                       ? () async {
                           await ref
@@ -828,11 +961,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               Divider(height: 1, color: tokens.line),
               _segmentRow(
                 context,
-                title: 'Reminder sound',
-                options: const <(String, String)>[
-                  ('chime', 'Chime'),
-                  ('bell', 'Bell'),
-                  ('soft', 'Soft'),
+                title: l10n.reminderSoundTitle,
+                options: <(String, String)>[
+                  ('chime', l10n.soundChime),
+                  ('bell', l10n.soundBell),
+                  ('soft', l10n.soundSoft),
                 ],
                 current: sound,
                 onSelect: (String v) async {
@@ -844,7 +977,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     ScaffoldMessenger.of(context)
                       ..clearSnackBars()
                       ..showSnackBar(
-                        SnackBar(content: Text('Reminder sound: $v')),
+                        SnackBar(
+                          content: Text('${l10n.reminderSoundTitle}: $v'),
+                        ),
                       );
                   }
                 },
@@ -852,7 +987,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               Divider(height: 1, color: tokens.line),
               _switchRow(
                 context,
-                title: 'Vibrate',
+                title: l10n.vibrateTitle,
                 value: vibrate,
                 onChanged: (bool v) async {
                   await ref
@@ -864,11 +999,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               Divider(height: 1, color: tokens.line),
               _segmentRow(
                 context,
-                title: 'If my time zone changes',
-                options: const <(String, String)>[
-                  ('ask', 'Ask me'),
-                  ('follow', 'Follow phone'),
-                  ('home', 'Keep home'),
+                title: l10n.tzChangeTitle,
+                options: <(String, String)>[
+                  ('ask', l10n.tzAsk),
+                  ('follow', l10n.tzFollow),
+                  ('home', l10n.tzHome),
                 ],
                 current: tzMode,
                 onSelect: (String v) async {
@@ -879,15 +1014,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               Divider(height: 1, color: tokens.line),
               _navRow(
                 context,
-                title: 'Keep reminders reliable',
-                subtitle: 'Battery settings for Xiaomi, Oppo, Samsung',
+                title: l10n.batteryReliableTitle,
+                subtitle: l10n.batteryReliableSubtitle,
                 onTap: () => showBatteryReliabilitySheet(context),
               ),
               Divider(height: 1, color: tokens.line),
               _navRow(
                 context,
-                title: 'Do Not Disturb',
-                subtitle: 'How reminders behave',
+                title: l10n.dndTitle,
+                subtitle: l10n.dndSubtitle,
                 onTap: () => showDndGuideSheet(context),
               ),
               const SizedBox(height: 4),
@@ -895,7 +1030,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 alignment: Alignment.centerLeft,
                 child: Semantics(
                   button: true,
-                  label: 'Hide advanced',
+                  label: l10n.hideAdvanced,
                   child: InkWell(
                     onTap: () => setState(() => _advancedExpanded = false),
                     borderRadius: BorderRadius.circular(tokens.radiusButton),
@@ -904,7 +1039,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       alignment: Alignment.centerLeft,
                       padding: const EdgeInsets.symmetric(horizontal: 4),
                       child: Text(
-                        'Hide advanced',
+                        l10n.hideAdvanced,
                         style: AppTypography.smallBold(tokens).copyWith(
                           color: tokens.mute,
                           decoration: TextDecoration.underline,
@@ -932,12 +1067,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     required DateTime now,
     required bool sys24,
   }) {
+    final AppLocalizations l10n = pharmacyL10n(context);
     return _card(
       context,
       children: <Widget>[
         _switchRow(
           context,
-          title: 'Refill alerts',
+          title: l10n.refillAlertsTitle,
           value: refillEnabled,
           onChanged: (bool v) async {
             await ref
@@ -952,10 +1088,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                Text(
-                  'Warn me when about this many days are left:',
-                  style: AppTypography.small(tokens),
-                ),
+                Text(l10n.warnMeDaysLabel, style: AppTypography.small(tokens)),
                 const SizedBox(height: 8),
                 Wrap(
                   spacing: 8,
@@ -970,9 +1103,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                               ScaffoldMessenger.of(context)
                                 ..clearSnackBars()
                                 ..showSnackBar(
-                                  const SnackBar(
-                                    content: Text('Keep at least one'),
-                                  ),
+                                  SnackBar(content: Text(l10n.keepAtLeastOne)),
                                 );
                               return;
                             }
@@ -1023,7 +1154,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           Divider(height: 1, color: tokens.line),
           _stepperRow(
             context,
-            title: 'Tell me at',
+            title: l10n.tellMeAt,
             valueText: _fmtHm(
               refillAtHm,
               now: now,
@@ -1057,9 +1188,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         Divider(height: 1, color: tokens.line),
         _navRow(
           context,
-          title: 'My pharmacy',
-          subtitle: settings?.myPharmacyName ?? 'Not saved yet',
+          title: l10n.myPharmacyTitle,
+          subtitle: settings?.myPharmacyName ?? l10n.notSavedYet,
           onTap: () => showMyPharmacySheet(context, ref, settings),
+        ),
+        Divider(height: 1, color: tokens.line),
+        _navRow(
+          context,
+          title: l10n.findNearbyRowTitle,
+          subtitle: l10n.findNearbyRowSubtitle,
+          onTap: () => showNearbyPharmaciesSheet(context),
         ),
       ],
     );
@@ -1072,12 +1210,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     required bool appLock,
     required int lockDelay,
   }) {
+    final AppLocalizations l10n = pharmacyL10n(context);
     return _card(
       context,
       children: <Widget>[
         _switchRow(
           context,
-          title: 'Hide names on the lock screen',
+          title: l10n.hideNamesLockTitle,
           value: hideNames,
           onChanged: (bool v) async {
             await ref.read(settingsRepositoryProvider).setLockScreenPrivacy(v);
@@ -1087,7 +1226,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         Divider(height: 1, color: tokens.line),
         _switchRow(
           context,
-          title: 'App lock',
+          title: l10n.appLockTitle,
           value: appLock,
           onChanged: (bool next) async {
             if (next) {
@@ -1100,11 +1239,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ScaffoldMessenger.of(context)
                     ..clearSnackBars()
                     ..showSnackBar(
-                      const SnackBar(
-                        content: Text(
-                          'Set up a screen lock or biometric on this phone first.',
-                        ),
-                      ),
+                      SnackBar(content: Text(l10n.appLockNeedScreenLock)),
                     );
                 }
                 return;
@@ -1115,15 +1250,32 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             await ref.read(settingsRepositoryProvider).setAppLockEnabled(next);
           },
         ),
+        Divider(height: 1, color: tokens.line),
+        _switchRow(
+          context,
+          title: l10n.scanAskBeforeUploadTitle,
+          subtitle: l10n.scanAskBeforeUploadSubtitle,
+          value:
+              ref
+                  .watch(userSettingsStreamProvider)
+                  .value
+                  ?.scanAskBeforeUpload ??
+              true,
+          onChanged: (bool next) {
+            unawaited(
+              ref.read(settingsRepositoryProvider).setScanAskBeforeUpload(next),
+            );
+          },
+        ),
         if (appLock) ...<Widget>[
           Divider(height: 1, color: tokens.line),
           _segmentRow(
             context,
-            title: 'Lock delay after leaving',
-            options: const <(String, String)>[
-              ('0', 'Immediately'),
-              ('60', '1 min'),
-              ('300', '5 min'),
+            title: l10n.lockDelayTitle,
+            options: <(String, String)>[
+              ('0', l10n.lockDelayImmediate),
+              ('60', l10n.lockDelay1Min),
+              ('300', l10n.lockDelay5Min),
             ],
             current: '$lockDelay',
             onSelect: (String v) {
@@ -1139,7 +1291,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         Padding(
           padding: const EdgeInsets.only(top: 6),
           child: Text(
-            'One app lock covers everyone on this phone. When names are hidden, a locked phone shows "Medora: time for a dose".',
+            l10n.privacyFooterNote,
             style: AppTypography.small(tokens),
           ),
         ),
@@ -1153,6 +1305,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     required UserSetting? settings,
     required DateTime now,
   }) {
+    final AppLocalizations l10n = pharmacyL10n(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
@@ -1160,7 +1313,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           context,
           children: <Widget>[
             Text(
-              'No account and no cloud copy. Last backup: ${settings?.lastBackupDate != null ? TimeFormatter.formatLongDate(settings!.lastBackupDate!) : 'never'}',
+              l10n.backupLead(
+                settings?.lastBackupDate != null
+                    ? TimeFormatter.formatLongDate(settings!.lastBackupDate!)
+                    : l10n.neverLabel,
+              ),
               style: AppTypography.small(tokens),
             ),
             const SizedBox(height: 10),
@@ -1168,7 +1325,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               children: <Widget>[
                 Expanded(
                   child: AppButton(
-                    text: 'Back up now',
+                    text: l10n.backUpNow,
                     variant: AppButtonVariant.soft,
                     onPressed: () => showBackupSheet(context, ref, now: now),
                   ),
@@ -1176,7 +1333,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 const SizedBox(width: 8),
                 Expanded(
                   child: AppButton(
-                    text: 'Restore',
+                    text: l10n.restoreAction,
                     variant: AppButtonVariant.soft,
                     onPressed: () => showRestoreSheet(context, ref, now: now),
                   ),
@@ -1191,19 +1348,19 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           children: <Widget>[
             _navRow(
               context,
-              title: 'Deleted medicines',
+              title: l10n.deletedMedicinesTitle,
               onTap: () => showDeletedMedicinesSheet(context, ref),
             ),
             Divider(height: 1, color: tokens.line),
             _navRow(
               context,
-              title: 'Export my data',
+              title: l10n.exportMyDataTitle,
               onTap: () => confirmAndExportPlainData(context, ref, now: now),
             ),
             Divider(height: 1, color: tokens.line),
             _navRow(
               context,
-              title: 'Delete all data on this phone',
+              title: l10n.deleteAllDataTitle,
               isDanger: true,
               onTap: () => showDeleteAllDataConfirmSheet(context, ref),
             ),
@@ -1222,16 +1379,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     required bool lidSound,
     required bool reducedMotion,
   }) {
+    final AppLocalizations l10n = pharmacyL10n(context);
     return _card(
       context,
       children: <Widget>[
         _segmentRow(
           context,
-          title: 'Theme',
-          options: const <(String, String)>[
-            ('system', 'System'),
-            ('light', 'Light'),
-            ('dark', 'Dark'),
+          title: l10n.themeTitle,
+          options: <(String, String)>[
+            ('system', l10n.themeSystem),
+            ('light', l10n.themeLight),
+            ('dark', l10n.themeDark),
           ],
           current: ThemeModeNotifier.toStorage(themeMode),
           onSelect: (String v) => ref
@@ -1241,11 +1399,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         Divider(height: 1, color: tokens.line),
         _segmentRow(
           context,
-          title: 'Time format',
-          options: const <(String, String)>[
-            ('system', 'System'),
-            ('12h', '12-hour'),
-            ('24h', '24-hour'),
+          title: l10n.timeFormatTitle,
+          options: <(String, String)>[
+            ('system', l10n.timeFormatSystem),
+            ('12h', l10n.timeFormat12h),
+            ('24h', l10n.timeFormat24h),
           ],
           current: timeFormat.storageValue,
           onSelect: (String v) => ref
@@ -1255,12 +1413,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         Divider(height: 1, color: tokens.line),
         _segmentRow(
           context,
-          title: 'Language',
-          options: const <(String, String)>[
-            ('system', 'System'),
-            ('en', 'English'),
-            ('hi', 'हिन्दी'),
-            ('gu', 'ગુજરાતી'),
+          title: l10n.languageLabel,
+          options: <(String, String)>[
+            ('system', l10n.languageShortSystem),
+            ('en', l10n.languageShortEnglish),
+            ('hi', l10n.languageShortHindi),
+            ('gu', l10n.languageShortGujarati),
           ],
           current: ref.watch(appLanguageProvider).code,
           onSelect: (String v) => ref
@@ -1270,7 +1428,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         Divider(height: 1, color: tokens.line),
         _switchRow(
           context,
-          title: 'Larger text',
+          title: l10n.largerTextTitle,
           value: simpleMode,
           onChanged: (bool v) =>
               ref.read(simpleModeProvider.notifier).setEnabled(v),
@@ -1278,15 +1436,19 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         Divider(height: 1, color: tokens.line),
         _switchRow(
           context,
-          title: 'Lid sound',
+          title: l10n.lidSoundTitle,
           value: lidSound,
-          onChanged: (bool v) =>
-              ref.read(settingsRepositoryProvider).setSoundEnabled(v),
+          onChanged: (bool v) {
+            unawaited(ref.read(settingsRepositoryProvider).setSoundEnabled(v));
+            if (v) {
+              unawaited(ref.read(soundServiceProvider).playClack());
+            }
+          },
         ),
         Divider(height: 1, color: tokens.line),
         _switchRow(
           context,
-          title: 'Reduce motion',
+          title: l10n.reduceMotionTitle,
           value: reducedMotion,
           onChanged: (bool v) =>
               ref.read(settingsRepositoryProvider).setReducedMotion(v),
@@ -1304,6 +1466,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     required bool sys24,
     required bool reducedMotion,
   }) {
+    final AppLocalizations l10n = pharmacyL10n(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
@@ -1312,10 +1475,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           children: <Widget>[
             _navRow(
               context,
-              title: 'Help and FAQ',
+              title: l10n.helpFaqTitle,
               onTap: () => showSettingsInfoSheet(
                 context,
-                title: 'Help and FAQ',
+                title: l10n.helpFaqTitle,
                 body:
                     '• Open a compartment lid to view that time slot.\n'
                     '• Missed doses keep their planned time; tap "I took it" to log the actual time.\n'
@@ -1325,13 +1488,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             Divider(height: 1, color: tokens.line),
             _navRow(
               context,
-              title: 'Report a problem',
+              title: l10n.reportProblemTitle,
               onTap: () => showReportProblemSheet(context, ref),
             ),
             Divider(height: 1, color: tokens.line),
             _navRow(
               context,
-              title: 'Send feedback',
+              title: l10n.sendFeedbackTitle,
               onTap: () async {
                 await composeEmail(
                   links: ref.read(externalLinksGatewayProvider),
@@ -1344,10 +1507,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             Divider(height: 1, color: tokens.line),
             _navRow(
               context,
-              title: 'Rate Medora',
+              title: l10n.rateMedoraTitle,
               onTap: () => showSettingsInfoSheet(
                 context,
-                title: 'Rate Medora',
+                title: l10n.rateMedoraTitle,
                 body:
                     'Store listing links open once Medora is published on Google Play and the App Store.',
               ),
@@ -1355,7 +1518,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             Divider(height: 1, color: tokens.line),
             _navRow(
               context,
-              title: 'Share the app',
+              title: l10n.shareAppTitle,
               onTap: () => SharePlus.instance.share(
                 ShareParams(
                   text:
@@ -1371,10 +1534,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           children: <Widget>[
             _navRow(
               context,
-              title: 'About Medora',
+              title: l10n.aboutMedoraTitle,
               onTap: () => showSettingsInfoSheet(
                 context,
-                title: 'About Medora',
+                title: l10n.aboutMedoraTitle,
                 body:
                     'Medora is a pill organizer for your pocket: open the right compartment, take your pills, close the lid. Your data stays on your phone, encrypted, unless you choose to back it up or link family.\n\n$_versionLabel',
               ),
@@ -1382,20 +1545,20 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             Divider(height: 1, color: tokens.line),
             _navRow(
               context,
-              title: 'Medical disclaimer',
+              title: l10n.medicalDisclaimerTitle,
               onTap: () => showSettingsInfoSheet(
                 context,
-                title: 'Medical disclaimer',
+                title: l10n.medicalDisclaimerTitle,
                 body: kMedicalDisclaimerText,
               ),
             ),
             Divider(height: 1, color: tokens.line),
             _navRow(
               context,
-              title: 'Privacy policy',
+              title: l10n.privacyPolicyTitle,
               onTap: () => showSettingsInfoSheet(
                 context,
-                title: 'Privacy policy (draft)',
+                title: '${l10n.privacyPolicyTitle} (draft)',
                 body:
                     'Medora keeps your medicines, schedules, and dose history encrypted on your phone. Nothing is sent to third-party analytics or advertisers. Hosted policy URL and legal review will be finalized before store release.',
               ),
@@ -1403,10 +1566,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             Divider(height: 1, color: tokens.line),
             _navRow(
               context,
-              title: 'Terms of use',
+              title: l10n.termsOfUseTitle,
               onTap: () => showSettingsInfoSheet(
                 context,
-                title: 'Terms of use (draft)',
+                title: '${l10n.termsOfUseTitle} (draft)',
                 body:
                     '$kMedicalDisclaimerText\n\nHosted terms URL and legal review will be finalized before store release.',
               ),
@@ -1414,7 +1577,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             Divider(height: 1, color: tokens.line),
             _navRow(
               context,
-              title: 'Open-source licences',
+              title: l10n.openSourceLicencesTitle,
               onTap: () => showLicensePage(
                 context: context,
                 applicationName: AppConstants.appDisplayName,
@@ -1424,7 +1587,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             Divider(height: 1, color: tokens.line),
             _navRow(
               context,
-              title: 'Replay welcome',
+              title: l10n.replayWelcomeTitle,
               onTap: () => context.push('/onboarding?replay=1'),
             ),
           ],
@@ -1750,6 +1913,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   Widget _switchRow(
     BuildContext context, {
     required String title,
+    String? subtitle,
     required bool value,
     required ValueChanged<bool> onChanged,
   }) {
@@ -1762,6 +1926,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         child: SwitchListTile(
           contentPadding: EdgeInsets.zero,
           title: Text(title, style: AppTypography.body(tokens)),
+          subtitle: subtitle != null
+              ? Text(subtitle, style: AppTypography.small(tokens))
+              : null,
           value: value,
           onChanged: onChanged,
         ),
@@ -1875,38 +2042,44 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     );
   }
 
-  String _refillsSummary(bool enabled, List<int> warnDays) {
-    if (!enabled) return 'Alerts off';
-    if (warnDays.isEmpty) return 'Alerts on';
+  String _refillsSummary(
+    AppLocalizations l10n,
+    bool enabled,
+    List<int> warnDays,
+  ) {
+    if (!enabled) return l10n.refillsAlertsOff;
+    if (warnDays.isEmpty) return l10n.refillsAlertsOn;
     if (warnDays.length == 1) {
       final int d = warnDays.first;
-      return 'Alerts at $d ${d == 1 ? 'day' : 'days'}';
+      return d == 1 ? l10n.refillsAlertsAtOneDay : l10n.refillsAlertsAt('$d');
     }
     if (warnDays.length == 2) {
-      return 'Alerts at ${warnDays[0]} and ${warnDays[1]} days';
+      return l10n.refillsAlertsAtPair(warnDays[0], warnDays[1]);
     }
-    return 'Alerts at ${warnDays.join(', ')} days';
+    return l10n.refillsAlertsAt(warnDays.join(', '));
   }
 
-  String _themeLabel(ThemeMode mode) {
+  String _themeLabel(AppLocalizations l10n, ThemeMode mode) {
     switch (mode) {
       case ThemeMode.system:
-        return 'System';
+        return l10n.themeSystem;
       case ThemeMode.light:
-        return 'Light';
+        return l10n.themeLight;
       case ThemeMode.dark:
-        return 'Dark';
+        return l10n.themeDark;
     }
   }
 
-  String _timeFormatLabel(TimeFormatPreference pref) {
+  String _timeFormatLabel(AppLocalizations l10n, TimeFormatPreference pref) {
     switch (pref) {
       case TimeFormatPreference.system:
-        return 'system';
+        return l10n.localeName == 'en'
+            ? l10n.timeFormatSystem.toLowerCase()
+            : l10n.timeFormatSystem;
       case TimeFormatPreference.h12:
-        return '12-hour';
+        return l10n.timeFormat12h;
       case TimeFormatPreference.h24:
-        return '24-hour';
+        return l10n.timeFormat24h;
     }
   }
 

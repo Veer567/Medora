@@ -1,13 +1,20 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
+import 'dart:ui' show Rect;
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/pill_view.dart';
 import '../../../data/database/app_database.dart';
 import '../../medicines/data/indian_medicine_catalog.dart';
+import 'fuzzy_medicine_matcher.dart';
+import 'ocr_service.dart';
 
 enum ScanConfidenceLevel { high, medium, low }
 
-/// Single parsed medicine candidate from OCR text (Spec §3.6, Phase 9).
+/// Scan v2 status per line (Spec §3.28 & medirem-demo.html).
+enum ScanLineStatus { looksRight, checkThis, couldntRead, typedByYou }
+
+/// Single parsed medicine line from OCR or typed search (Spec §3.28, Phase 9).
 class ScannedMedicineCandidate {
   const ScannedMedicineCandidate({
     required this.id,
@@ -27,7 +34,12 @@ class ScannedMedicineCandidate {
     required this.stockCount,
     required this.confidence,
     required this.rawLine,
-    this.selected = true,
+    this.candidateNames = const <String>[],
+    this.selectedCandidateIndex = 0,
+    this.status = ScanLineStatus.checkThis,
+    this.snippetPngBytes,
+    this.boundingBox,
+    this.selected = false,
   });
 
   final String id;
@@ -47,17 +59,44 @@ class ScannedMedicineCandidate {
   final double stockCount;
   final double confidence; // 0.0 .. 1.0
   final String rawLine;
+
+  /// Top up-to-3 fuzzy/catalog candidates (empty when status == couldntRead).
+  final List<String> candidateNames;
+
+  /// Index into [candidateNames], or `-1` when no readable candidate exists.
+  final int selectedCandidateIndex;
+
+  /// Explicit review status displayed with icon + text.
+  final ScanLineStatus status;
+
+  /// Cropped in-memory PNG snippet of this line from the captured frame.
+  final Uint8List? snippetPngBytes;
+
+  /// Source bounding box within the processed image (used to extract snippets).
+  final Rect? boundingBox;
+
+  /// Mandatory "I checked this" tick. Scanned lines start `false`; unticked lines
+  /// are never added to the tray.
   final bool selected;
 
+  bool get isReadyToAdd =>
+      selected && selectedCandidateIndex >= 0 && name.trim().isNotEmpty;
+
   ScanConfidenceLevel get confidenceLevel {
-    if (confidence >= 0.85) return ScanConfidenceLevel.high;
-    if (confidence >= 0.65) return ScanConfidenceLevel.medium;
-    return ScanConfidenceLevel.low;
+    switch (status) {
+      case ScanLineStatus.looksRight:
+      case ScanLineStatus.typedByYou:
+        return ScanConfidenceLevel.high;
+      case ScanLineStatus.checkThis:
+        return ScanConfidenceLevel.medium;
+      case ScanLineStatus.couldntRead:
+        return ScanConfidenceLevel.low;
+    }
   }
 
   String get confidenceLabel => '${(confidence * 100).round()}%';
 
-  bool get needsReview => confidence < 0.85;
+  bool get needsReview => status != ScanLineStatus.looksRight;
 
   String scheduleSummary(String Function(String hm) formatHm) {
     if (isAsNeeded) return 'Only when needed';
@@ -81,9 +120,15 @@ class ScannedMedicineCandidate {
     bool? isAsNeeded,
     String? ruleType,
     int? courseDays,
+    bool clearCourseDays = false,
     String? instructions,
     double? stockCount,
     double? confidence,
+    List<String>? candidateNames,
+    int? selectedCandidateIndex,
+    ScanLineStatus? status,
+    Uint8List? snippetPngBytes,
+    Rect? boundingBox,
     bool? selected,
   }) {
     return ScannedMedicineCandidate(
@@ -99,17 +144,23 @@ class ScannedMedicineCandidate {
       timesHm: timesHm ?? this.timesHm,
       isAsNeeded: isAsNeeded ?? this.isAsNeeded,
       ruleType: ruleType ?? this.ruleType,
-      courseDays: courseDays ?? this.courseDays,
+      courseDays: clearCourseDays ? null : (courseDays ?? this.courseDays),
       instructions: instructions ?? this.instructions,
       stockCount: stockCount ?? this.stockCount,
       confidence: confidence ?? this.confidence,
       rawLine: rawLine,
+      candidateNames: candidateNames ?? this.candidateNames,
+      selectedCandidateIndex:
+          selectedCandidateIndex ?? this.selectedCandidateIndex,
+      status: status ?? this.status,
+      snippetPngBytes: snippetPngBytes ?? this.snippetPngBytes,
+      boundingBox: boundingBox ?? this.boundingBox,
       selected: selected ?? this.selected,
     );
   }
 }
 
-/// Neutral duplicate active-ingredient warning (Spec §1, §3.6, Phase 9).
+/// Neutral duplicate active-ingredient warning (Spec §1, §3.28, Phase 9).
 class DuplicateIngredientWarning {
   const DuplicateIngredientWarning({
     required this.ingredient,
@@ -125,9 +176,12 @@ class DuplicateIngredientWarning {
       '$firstMedicine and $secondMedicine both contain $ingredient. Check with your doctor or pharmacist before taking both.';
 }
 
-/// Pure on-device parser for Indian prescriptions and medicine strip OCR text.
+/// Pure on-device parser for Indian prescriptions and medicine strip OCR text
+/// (Spec §3.28, Phase 9).
 class PrescriptionParser {
   PrescriptionParser._();
+
+  static const int maxTypedNameLength = 40;
 
   static const List<String> _defaultSlotTimes = <String>[
     '08:00',
@@ -152,36 +206,111 @@ class PrescriptionParser {
   );
 
   static final RegExp _dashSchedulePattern = RegExp(
-    r'\b([012½])-([012½])-([012½])(?:-([012½]))?\b',
+    r'\b([012½])\s*[-/]\s*([012½])\s*[-/]\s*([012½])(?:\s*[-/]\s*([012½]))?\b',
   );
 
   static final RegExp _durationPattern = RegExp(
-    r'(?:for|x|×)\s*(\d{1,2})\s*(?:days?|d)\b|\b(\d{1,2})\s*days?\b',
+    r'(?:for|x|×)\s*(\d{1,2})\s*(?:days?|d)\b|\b(\d{1,2})\s*(?:days?|d)\b',
     caseSensitive: false,
   );
+
+  /// Strips HTML/markup and control characters, trims, and limits to 40 chars
+  /// for manual "Use 'x' as typed" entries (Spec §3.28).
+  static String sanitizeTypedMedicineName(String raw) {
+    final String stripped = raw
+        .replaceAll(RegExp(r'<[^>]*>'), '')
+        .replaceAll(RegExp('[<>&"\'`]'), '')
+        .replaceAll(RegExp(r'[\x00-\x1F\x7F]'), ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    if (stripped.length <= maxTypedNameLength) {
+      return stripped;
+    }
+    return stripped.substring(0, maxTypedNameLength).trim();
+  }
+
+  /// Creates a ready-checked line created via "Type it instead".
+  static ScannedMedicineCandidate buildTypedCandidate(
+    String rawName, {
+    required List<IndianMedicineEntry> catalogEntries,
+    String idPrefix = 'typed',
+    Uint8List? existingSnippet,
+    String? rawLine,
+    int colorSeed = 0,
+  }) {
+    final String clean = sanitizeTypedMedicineName(rawName);
+    final IndianMedicineEntry? entry = IndianMedicineCatalog.matchFromEntries(
+      catalogEntries,
+      clean,
+    );
+    final String displayName = entry?.brand ?? clean;
+    final String norm = IndianMedicineCatalog.normalize(displayName);
+    final int paletteIndex = colorSeed % AppColors.pillPalette.length;
+    final String colorHex = _colorToHex(AppColors.pillPalette[paletteIndex]);
+
+    return ScannedMedicineCandidate(
+      id: '${idPrefix}_${DateTime.now().microsecondsSinceEpoch}_$norm',
+      name: displayName,
+      strength: '',
+      genericName: entry?.genericName ?? displayName,
+      ingredients: entry?.ingredients ?? <String>[if (norm.isNotEmpty) norm],
+      colorHex: colorHex,
+      shape: PillShape.tablet,
+      doseAmount: 1.0,
+      unit: 'tablet',
+      timesHm: const <String>['08:00'],
+      isAsNeeded: false,
+      ruleType: 'daily',
+      instructions: '',
+      stockCount: 10.0,
+      confidence: 1.0,
+      rawLine: rawLine ?? displayName,
+      candidateNames: <String>[displayName],
+      selectedCandidateIndex: 0,
+      status: ScanLineStatus.typedByYou,
+      snippetPngBytes: existingSnippet,
+      selected: true,
+    );
+  }
 
   static List<ScannedMedicineCandidate> parseOcrText(
     String rawText, {
     required List<IndianMedicineEntry> catalogEntries,
     List<String> slotDefaults = _defaultSlotTimes,
   }) {
+    final List<OcrTextLine> syntheticLines = rawText
+        .split(RegExp(r'[\r\n]+'))
+        .map((String l) => l.trim())
+        .where((String l) => l.isNotEmpty)
+        .map((String l) => OcrTextLine(text: l))
+        .toList(growable: false);
+    return parseOcrLines(
+      syntheticLines,
+      catalogEntries: catalogEntries,
+      slotDefaults: slotDefaults,
+    );
+  }
+
+  static List<ScannedMedicineCandidate> parseOcrLines(
+    List<OcrTextLine> ocrLines, {
+    required List<IndianMedicineEntry> catalogEntries,
+    List<String> slotDefaults = _defaultSlotTimes,
+  }) {
     final List<String> slots = slotDefaults.length == 4
         ? slotDefaults
         : _defaultSlotTimes;
-    final List<String> lines = rawText
-        .split(RegExp(r'[\r\n]+'))
-        .map((String l) => l.trim())
-        .where((String l) => l.length >= 3)
+    final List<OcrTextLine> lines = ocrLines
+        .where((OcrTextLine l) => l.text.trim().length >= 3)
         .toList(growable: false);
 
     final List<ScannedMedicineCandidate> results = <ScannedMedicineCandidate>[];
     final Set<String> seenNames = <String>{};
 
     for (int i = 0; i < lines.length; i++) {
-      final String line = lines[i];
+      final OcrTextLine ocrLine = lines[i];
+      final String line = ocrLine.text.trim();
       if (_noiseLinePattern.hasMatch(line)) continue;
 
-      // Strip numbering prefixes like "1)", "1.", "-"
       final String cleanedLine = line
           .replaceFirst(RegExp(r'^\s*(?:\d+[.)]|[-•*])\s*'), '')
           .trim();
@@ -194,9 +323,9 @@ class PrescriptionParser {
           .replaceFirst(_medPrefixPattern, '')
           .trim();
 
-      // Look ahead to the next line for schedule/strength only if current line
-      // lacks an explicit schedule and nextLine looks purely like a schedule.
-      final String nextLine = (i + 1 < lines.length) ? lines[i + 1] : '';
+      final String nextLine = (i + 1 < lines.length)
+          ? lines[i + 1].text.trim()
+          : '';
       final bool currentHasSchedule = _findScheduleCutIndex(cleanedLine) >= 0;
       final String contextLine =
           (!currentHasSchedule && _looksLikeScheduleOnly(nextLine))
@@ -214,37 +343,92 @@ class PrescriptionParser {
           ? '${strengthMatch.group(1)} ${strengthMatch.group(2)!.toLowerCase() == 'iu' ? 'IU' : strengthMatch.group(2)!.toLowerCase()}'
           : '';
 
-      // Extract name portion before schedule/duration/instructions tokens.
       String nameCandidate = withoutPrefix;
       final int cutIdx = _findScheduleCutIndex(nameCandidate);
       if (cutIdx > 0) {
         nameCandidate = nameCandidate.substring(0, cutIdx).trim();
       }
-      if (strengthMatch != null &&
-          strengthMatch.end <= nameCandidate.length &&
-          nameCandidate.length > strengthMatch.end + 1) {
-        // Keep strength separate unless part of well-known brand like Dolo 650
-      }
       nameCandidate = _cleanMedName(nameCandidate);
 
-      final IndianMedicineEntry? catalogMatch = _findCatalogMatch(
-        catalogEntries,
+      final FuzzyMatchResult fuzzy = FuzzyMedicineMatcher.matchTopCandidates(
         nameCandidate,
+        catalog: catalogEntries,
         rawLine: withoutPrefix,
       );
+      final List<IndianMedicineEntry> rankedEntries = fuzzy.candidates
+          .map((FuzzyMedicineMatch m) => m.entry)
+          .toList(growable: false);
+      final IndianMedicineEntry? topCatalog = rankedEntries.isNotEmpty
+          ? rankedEntries.first
+          : null;
 
-      if (catalogMatch == null && !hasPrefix && strength.isEmpty) {
-        // Skip generic non-medicine prose lines (doctor notes, clinics, headers).
+      final bool looksLikeMedicineAttempt =
+          hasPrefix || strength.isNotEmpty || sched.explicit;
+      final bool hasQuestionMarks = RegExp(r'\?{2,}').hasMatch(line);
+
+      if (topCatalog == null && !looksLikeMedicineAttempt) {
         continue;
       }
-      if (nameCandidate.isEmpty && catalogMatch == null) {
+      if (nameCandidate.isEmpty && topCatalog == null && !hasPrefix) {
         continue;
       }
 
-      final String displayName = catalogMatch?.brand ?? nameCandidate;
-      final String dedupKey = IndianMedicineCatalog.normalize(displayName);
-      if (dedupKey.isEmpty || seenNames.contains(dedupKey)) continue;
-      seenNames.add(dedupKey);
+      final bool isUnreadable =
+          hasQuestionMarks ||
+          (topCatalog == null &&
+              nameCandidate.replaceAll(RegExp(r'[^a-zA-Z]'), '').length < 3);
+
+      final String displayName;
+      final List<String> candNames;
+      final int selectedIdx;
+      final ScanLineStatus status;
+      final double confidence;
+
+      if (isUnreadable) {
+        displayName = '';
+        candNames = const <String>[];
+        selectedIdx = -1;
+        status = ScanLineStatus.couldntRead;
+        confidence = 0.20;
+      } else if (topCatalog != null) {
+        candNames = rankedEntries
+            .map((IndianMedicineEntry e) => e.brand)
+            .toList(growable: false);
+        displayName = candNames.first;
+        selectedIdx = 0;
+
+        final bool highNoiseInName = RegExp(
+          r'[^a-zA-Z0-9\s.+\-]',
+        ).hasMatch(nameCandidate);
+        final bool ocrLowConfidence =
+            ocrLine.confidence != null && ocrLine.confidence! < 0.72;
+        final bool ambiguousTopScore = !fuzzy.isConfident;
+
+        if (!ambiguousTopScore && !highNoiseInName && !ocrLowConfidence) {
+          status = ScanLineStatus.looksRight;
+        } else {
+          status = ScanLineStatus.checkThis;
+        }
+        confidence = fuzzy.topScore;
+      } else {
+        final String truncated = nameCandidate.length > maxTypedNameLength
+            ? nameCandidate.substring(0, maxTypedNameLength).trim()
+            : nameCandidate;
+        displayName = truncated;
+        candNames = truncated.isEmpty ? const <String>[] : <String>[truncated];
+        selectedIdx = candNames.isEmpty ? -1 : 0;
+        status = candNames.isEmpty
+            ? ScanLineStatus.couldntRead
+            : ScanLineStatus.checkThis;
+        confidence = candNames.isEmpty ? 0.25 : 0.55;
+      }
+
+      final String dedupKey = displayName.isEmpty
+          ? 'unreadable_$i'
+          : IndianMedicineCatalog.normalize(displayName);
+      if (displayName.isNotEmpty && !seenNames.add(dedupKey)) {
+        continue;
+      }
 
       final bool isLiquid = RegExp(
         r'\b(syr\.?|syrup|ml|drops?)\b',
@@ -269,22 +453,6 @@ class PrescriptionParser {
       final int paletteIndex = results.length % AppColors.pillPalette.length;
       final String colorHex = _colorToHex(AppColors.pillPalette[paletteIndex]);
 
-      double confidence = 0.45;
-      if (catalogMatch != null) {
-        confidence += 0.35;
-        if (IndianMedicineCatalog.normalize(catalogMatch.brand) == dedupKey) {
-          confidence += 0.08;
-        }
-      } else if (hasPrefix) {
-        confidence += 0.14;
-      }
-      if (sched.explicit) confidence += 0.10;
-      if (strength.isNotEmpty) confidence += 0.05;
-      if (RegExp(r'[^a-zA-Z0-9\s.+\-]').hasMatch(nameCandidate)) {
-        confidence -= 0.08;
-      }
-      confidence = confidence.clamp(0.35, 0.99);
-
       final int dailyCount = sched.isAsNeeded ? 1 : sched.timesHm.length;
       final double stock = sched.courseDays != null
           ? (sched.courseDays! * dailyCount * sched.doseAmount)
@@ -295,8 +463,10 @@ class PrescriptionParser {
           id: 'scan_${results.length}_$dedupKey',
           name: displayName,
           strength: strength,
-          genericName: catalogMatch?.genericName ?? displayName,
-          ingredients: catalogMatch?.ingredients ?? <String>[dedupKey],
+          genericName: topCatalog?.genericName ?? displayName,
+          ingredients:
+              topCatalog?.ingredients ??
+              <String>[if (displayName.isNotEmpty) dedupKey],
           colorHex: colorHex,
           shape: shape,
           doseAmount: sched.doseAmount,
@@ -309,6 +479,11 @@ class PrescriptionParser {
           stockCount: stock,
           confidence: confidence,
           rawLine: line,
+          candidateNames: candNames,
+          selectedCandidateIndex: selectedIdx,
+          status: status,
+          boundingBox: ocrLine.boundingBox,
+          selected: false,
         ),
       );
     }
@@ -316,16 +491,24 @@ class PrescriptionParser {
     return results;
   }
 
-  /// Finds overlapping active ingredients within [candidates] and against
-  /// [activeMedicines] (Spec §3.6, Phase 9).
+  /// Finds overlapping active ingredients across [candidates] that are ticked
+  /// (`isReadyToAdd`) and [activeMedicines] (Spec §3.28, Phase 9).
   static List<DuplicateIngredientWarning> detectDuplicateIngredients({
     required List<ScannedMedicineCandidate> candidates,
     required List<Medicine> activeMedicines,
     required List<IndianMedicineEntry> catalogEntries,
   }) {
-    final List<ScannedMedicineCandidate> selected = candidates
-        .where((ScannedMedicineCandidate c) => c.selected)
+    final List<ScannedMedicineCandidate> ticked = candidates
+        .where((ScannedMedicineCandidate c) => c.isReadyToAdd)
         .toList(growable: false);
+    final List<ScannedMedicineCandidate> scope = ticked.isNotEmpty
+        ? ticked
+        : candidates
+              .where(
+                (ScannedMedicineCandidate c) => c.selectedCandidateIndex >= 0,
+              )
+              .toList(growable: false);
+
     final List<DuplicateIngredientWarning> warnings =
         <DuplicateIngredientWarning>[];
     final Set<String> seenPairs = <String>{};
@@ -378,8 +561,7 @@ class PrescriptionParser {
       }
     }
 
-    // 1. Check scanned batch against existing active medicines on the tray.
-    for (final ScannedMedicineCandidate cand in selected) {
+    for (final ScannedMedicineCandidate cand in scope) {
       final Set<String> candIngs = resolveIngredients(
         cand.name,
         cand.genericName,
@@ -400,55 +582,27 @@ class PrescriptionParser {
       }
     }
 
-    // 2. Check within the scanned batch itself.
-    for (int i = 0; i < selected.length; i++) {
+    for (int i = 0; i < scope.length; i++) {
       final Set<String> ingsI = resolveIngredients(
-        selected[i].name,
-        selected[i].genericName,
-        selected[i].ingredients,
+        scope[i].name,
+        scope[i].genericName,
+        scope[i].ingredients,
       );
-      for (int j = i + 1; j < selected.length; j++) {
+      for (int j = i + 1; j < scope.length; j++) {
         final Set<String> ingsJ = resolveIngredients(
-          selected[j].name,
-          selected[j].genericName,
-          selected[j].ingredients,
+          scope[j].name,
+          scope[j].genericName,
+          scope[j].ingredients,
         );
         for (final String ing in ingsI) {
           if (ingsJ.contains(ing)) {
-            recordWarning(ing, selected[i].name, selected[j].name);
+            recordWarning(ing, scope[i].name, scope[j].name);
           }
         }
       }
     }
 
     return warnings;
-  }
-
-  static IndianMedicineEntry? _findCatalogMatch(
-    List<IndianMedicineEntry> entries,
-    String candidateName, {
-    required String rawLine,
-  }) {
-    final IndianMedicineEntry? direct = IndianMedicineCatalog.matchFromEntries(
-      entries,
-      candidateName,
-    );
-    if (direct != null) return direct;
-
-    // Normalize common OCR digit/letter confusions (O<->0, l<->1) & strip hyphens.
-    final String normLine = IndianMedicineCatalog.normalize(rawLine);
-    IndianMedicineEntry? longestMatch;
-    int longestLen = 0;
-    for (final IndianMedicineEntry entry in entries) {
-      final String b = IndianMedicineCatalog.normalize(entry.brand);
-      if (b.length < 4) continue;
-      final RegExp wordPattern = RegExp('\\b${RegExp.escape(b)}\\b');
-      if (wordPattern.hasMatch(normLine) && b.length > longestLen) {
-        longestMatch = entry;
-        longestLen = b.length;
-      }
-    }
-    return longestMatch;
   }
 
   static bool _looksLikeScheduleOnly(String line) {

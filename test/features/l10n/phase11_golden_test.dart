@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:medirem/core/theme/app_theme.dart';
 import 'package:medirem/data/database/app_database.dart';
+import 'package:medirem/features/easy_mode/application/easy_mode_providers.dart';
 import 'package:medirem/features/settings/presentation/settings_screen.dart';
 import 'package:medirem/features/shell/presentation/app_shell.dart';
 import 'package:medirem/features/today/application/today_providers.dart';
@@ -119,6 +120,7 @@ Future<void> _pumpShell(
     ProviderScope(
       overrides: [
         simpleModeProvider.overrideWith(_FixedSimpleModeNotifier.new),
+        easyModeEnabledProvider.overrideWithValue(false),
       ],
       child: MaterialApp.router(
         debugShowCheckedModeBanner: false,

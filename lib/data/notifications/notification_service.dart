@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' show DartPluginRegistrant;
 
 import 'package:drift/drift.dart';
@@ -712,6 +713,27 @@ class NotificationService {
 
   static NotificationService? instance;
   bool _initialized = false;
+  final StreamController<String?> _tappedPayloads =
+      StreamController<String?>.broadcast();
+
+  /// Broadcast stream of notification payloads tapped by the user (body tap,
+  /// not quick-action buttons). Used by Easy mode to open [EasyReminderScreen].
+  Stream<String?> get tappedPayloads => _tappedPayloads.stream;
+
+  /// Returns and consumes the payload if the app was cold-launched by tapping
+  /// a notification body (without tapping an inline action button).
+  Future<String?> consumeInitialLaunchPayload() async {
+    try {
+      final NotificationAppLaunchDetails? details = await _plugin
+          .getNotificationAppLaunchDetails();
+      if (details != null &&
+          details.didNotificationLaunchApp &&
+          details.notificationResponse?.actionId == null) {
+        return details.notificationResponse?.payload;
+      }
+    } catch (_) {}
+    return null;
+  }
 
   Future<void> init({bool backgroundMode = false}) async {
     if (_initialized) {
@@ -831,6 +853,7 @@ class NotificationService {
   Future<void> handleForegroundResponse(NotificationResponse response) async {
     final ReminderAction? action = reminderActionFromId(response.actionId);
     if (action == null) {
+      _tappedPayloads.add(response.payload);
       return;
     }
     final ParsedDoseGroupPayload? group = ReminderPlanner.parseDoseGroupPayload(
