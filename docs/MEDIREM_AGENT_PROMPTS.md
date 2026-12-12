@@ -125,6 +125,7 @@ Build:
 - Refill alerts exactly as in spec 3.23: days-left computation, customizable thresholds (default 5 and 2 days) and time of day, per-medicine override, once-per-crossing state machine with re-arm on refill, zero-stock alert, same-day merge into one notification, 'Tomorrow' rescheduling, lock-screen privacy. Tests as listed in 3.23.
 - Time zone behaviour exactly as in spec 3.25: wall-clock times stored with a time zone id, per-medicine home-time option, detection of a time zone change and the one-time sheet, rescheduling on change. Tests across time zone and DST changes and across the logical-day boundary.
 - Repeat reminders, sound, vibration, Do Not Disturb help text and the one-time low-stock notification exactly as in spec 3.22. Tests: repeats stop when any action is taken, are cancelled when the group is resolved in the app, respect the pending-notification budget, and never fire after the dose is resolved.
+- Easy mode reminders (spec 3.27): stronger defaults while Easy mode is on, a high-priority heads-up notification with large Taken and Snooze actions that opens the full-screen reminder page; research current Android full-screen-intent rules before using one.
 - Grouped notifications exactly as in spec 3.20: one notification per person and planned time listing the medicines, with Take all / Snooze / Skip all (single-medicine groups keep Taken / Snooze / Skip); IDs derived from personId and planned time; update or cancel when members are resolved individually; respect the iOS pending-notification limit by scheduling only the nearest groups and topping up. Tests with 1, 3 and 6 medicines at the same time, and two people at the same time.
 - Multi-person support (spec 3.16): scope notification IDs/channels by personId, label notifications with the person's name unless the lock-screen privacy setting hides it, make actions act on the right person's dose, and reconcile for all people. Test with two people having doses at the same time.
 - Dev-only tools: "fire a test reminder in 10 s" and a list of scheduled notifications.
@@ -179,6 +180,22 @@ Security: app lock works on cold start and after backgrounding (configurable del
 Tests: form validation, schedule creation, delete-all, app-lock flow. Goldens for each screen/state; screenshots vs demo.
 ```
 
+## PHASE 5B: Easy mode for older adults
+
+```
+PHASE 5B: Easy mode exactly as in spec 3.27 and the demo (Settings, Easy mode; the wizard; the Easy home; the Help tab; the full-screen reminder; the helper PIN). It is a mode of the same app and database, not a second app.
+
+Build:
+- The 4-step helper setup wizard with validation (helper name, helper phone, 4-digit PIN) and the reminder checks with Fix buttons and a test reminder.
+- The Easy home with the Take now card (one huge "I took it" for the whole group, single Undo), the missed card (Yes I took them / No skip them, "Not sure? Call {helper}"), the persistent "Taken. Well done!" card with Oops undo (no vanishing snackbars), and the Today list. Two tabs only (Today, Help). Hide everything in the hidden list of 3.27.
+- The Help tab: Call {helper} (opens the dialer), Read today's pills aloud (system text-to-speech; check which languages and voices are available and report), and the For helpers link that asks for the PIN and opens helper settings (change contact, test reminder, back to Easy mode, turn off).
+- The full-screen reminder page and the heads-up notification that opens it. Research current Android rules for full-screen intents (they are restricted for apps that are not calling or alarm apps) and Play policy; default to the heads-up notification with large actions; report your findings and ask me before declaring any special permission.
+- The PIN: salted slow hash in the secure store, 5 wrong tries lock for 30 seconds then longer, reset through the phone's own lock (device credential), never by email.
+- Interface rules from 3.27: text 1.5 to 2 times with high contrast, tap targets 56 to 64 dp (72 dp for I took it), no hidden gestures, plain words, pills by name plus colour plus shape, every action reversible.
+Tests: wizard validation; Easy mode on and off; nothing from the hidden list is reachable; PIN lockout and reset; I took it for a group of three and Undo; missed card Yes and No; the notification opens the full-screen page; text-to-speech content; layout at 200% text on a 360 dp phone; goldens light and dark; screenshots next to the demo.
+Also write a short usability test script for 3 to 5 older adults (tasks in 3.27) and tell me what to observe. Security checklist as always.
+```
+
 ## PHASE 6: Week view and refill ritual
 
 ```
@@ -200,10 +217,30 @@ PHASE 8: pharmacy sheet (spec 3.7, reused by the refill sheet in 3.23: each resu
 Security: no user medicine list is ever sent to any third party; confirm in the report exactly what leaves the device. Tests with mocked network; goldens; screenshots.
 ```
 
-## PHASE 9: Scan to add
+## PHASE 9: Scan to add (printed and handwritten)
 
 ```
-PHASE 9: scan (spec 3.6). On-device OCR (google_mlkit_text_recognition or the current equivalent). Flow: viewfinder with scanning line, review list with confidence tags (low-confidence rows editable), duplicate-active-ingredient warning (wording: "check with your doctor", never a verdict) using the bundled drug list, "Fill my tray" then the Week view fill animation. Camera permission requested in context; images processed in memory and never stored or uploaded. Test with at least 20 sample prescriptions/strips and report accuracy honestly, including Indian brand names. Tests, goldens, screenshots.
+PHASE 9: scan exactly as in spec 3.28 and the demo (scan sheet, triage, consent, review with image snippets, type it instead). Assist, never automate: nothing is added until the person ticks "I checked this" on each line.
+
+Build:
+- Capture with a document scanner flow (crop, flatten) and preprocessing; on-device text recognition for printed text; camera permission requested in context; images processed in memory and never stored.
+- The triage step using the share of words that match the medicine list (tune the threshold on the test set; use confidence values only if the package really exposes them).
+- The shorthand parser (1-0-1, OD, BD, TDS, QID, SOS, HS, AC, PC, x 5d, "after food") and the fuzzy matcher (edit distance plus phonetic) against the bundled Indian brand and generic list, returning the top 3 candidates.
+- The review screen with the real cropped image of each line next to the result, status with icon and words, candidate chips, parsed schedule, mandatory "I checked this", Type the name, the duplicate-ingredient warning, and "Add N medicines". The Type it instead search with live suggestions and "Use 'x' as typed" (sanitised).
+- The consent sheet and a settings switch "Ask me every time". NO network call may happen without consent (prove with a test). The AI reading path itself is Phase 9.1; until then "Read with AI" must say it is not available yet and offer Type it myself.
+- Build an evaluation harness and a test set of 30 to 50 prescriptions (printed and handwritten; ask me for samples and never commit real patient data). Report per field: medicine name exact and in top 3, strength, frequency, duration, share of lines marked uncertain, and the share of wrong lines marked "Looks right" (must be near zero). Do not claim accuracy beyond the measured numbers.
+Tests as listed in 3.28, goldens, screenshots next to the demo. Security checklist as always.
+```
+
+## PHASE 9.1: AI reading of handwriting (optional, after Phase 9 and my approval)
+
+```
+PHASE 9.1: the AI reading path from spec 3.28. Before writing code, ask me: which provider and model, where the backend runs (for example Firebase Cloud Functions), the budget, and whether I accept sending cropped prescription photos to that provider. Then:
+- Backend proxy: authenticated with app attestation, rate limited, accepts only a cropped image under a size limit, strips metadata, stores and logs nothing, timeouts, no secrets in the app. Check the provider's CURRENT data-retention and zero-data-retention terms and report them verbatim in your report with links.
+- Prompting: strict JSON schema per line (raw text, medicine name, up to 3 candidates, strength, frequency, duration, confidence), instruct the model to answer "illegible" instead of guessing, low temperature. Validate the response against the schema in the app and on the server; discard malformed output.
+- App side: consent first (never skip), progress state, errors (offline, timeout, rate limit) with a clear fallback to Type it myself, results go through the same fuzzy matching, parser and review screen. Never auto-add.
+- Evaluate on the same test set as Phase 9 and compare with on-device only. Report the real numbers and the cost per scan, and tell me honestly whether this path is good enough to ship.
+Security checklist and a threat model for the proxy (abuse, key leakage, prompt injection through image text, cost attacks).
 ```
 
 ## PHASE 10: Firebase and family mode
@@ -216,6 +253,7 @@ PHASE 10: optional accounts and caregiver mode (spec 3.5). Ask me before creatin
 - FCM push for "dose is late by N minutes" (threshold 10/15/30) and caregiver "nudge"; use server-side logic (Cloud Functions) where needed; no secrets in the client.
 - Family screen exactly as in the demo (mini tray, missed card, nudge/call, threshold selector, who-can-see-what card).
 - Account states per spec 3.17: signed-in account card, Sign out (confirmation, clears tokens and cached cloud data, keeps local data), Delete account (typed DELETE, re-authentication if the session is old, deletes the account and all cloud data via a server-side function, informs linked members, leaves local data and backups alone). Check current Apple and Google Play account-deletion requirements and report them.
+- Easy mode and Family: the setup wizard's 'Tell them if pills are missed' switch must create or reuse a caregiver link (spec 3.5 and 3.27); a missed dose on the senior's phone alerts the helper.
 Security: emulator rule tests included in CI; threat-model notes in the report (what a malicious linked caregiver or an attacker with an invite code could do); account deletion removes cloud data.
 ```
 
